@@ -1,0 +1,6 @@
+{
+  "name": "Cogfit - Adaptive Cross-Platform Brain Training Engine",
+  "description": "Cogfit adaptive brain training engine built with Godot 4 GDScript blueprints, multi-age bracket speed calibration (5-year increments), and full-screen responsive game interface.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

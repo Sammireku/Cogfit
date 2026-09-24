@@ -1,0 +1,71 @@
+{
+  "entities": {
+    "User": {
+      "title": "User Profile",
+      "description": "User account profile and cognitive focus onboarding settings",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Unique Firebase user ID" },
+        "displayName": { "type": "string", "description": "Display name" },
+        "email": { "type": "string", "format": "email", "description": "User email address" },
+        "photoURL": { "type": "string", "description": "Avatar image URL" },
+        "profileType": { "type": "string", "enum": ["KIDS", "ADULTS", "SENIORS"], "description": "Selected Cognitive Profile" },
+        "primaryFocus": { "type": "string", "description": "Selected brain training focus area" },
+        "dailyTargetMins": { "type": "number", "description": "Daily brain training goal in minutes" },
+        "themePreference": { "type": "string", "enum": ["DARK", "LIGHT", "HIGH_CONTRAST"], "description": "UI Theme preference" },
+        "onboardingCompleted": { "type": "boolean", "description": "Whether onboarding flow was finished" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation timestamp" },
+        "lastLoginAt": { "type": "string", "format": "date-time", "description": "Last login timestamp" }
+      },
+      "required": ["uid", "profileType", "onboardingCompleted"]
+    },
+    "UserProgress": {
+      "title": "User Progress Summary",
+      "description": "Aggregated cognitive metrics, BPI index, streak, and high scores",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Belongs to user" },
+        "brainPerformanceIndex": { "type": "number", "description": "Overall BPI score (100 - 1000)" },
+        "currentDifficultyTier": { "type": "number", "description": "Adaptive level tier (1 - 10)" },
+        "totalScore": { "type": "number", "description": "Total cumulative score points" },
+        "currentStreak": { "type": "number", "description": "Current consecutive success streak" },
+        "totalGamesPlayed": { "type": "number", "description": "Total mini-games played" },
+        "stroopHighScore": { "type": "number", "description": "Best Stroop game score" },
+        "memoryHighScore": { "type": "number", "description": "Best Memory Grid score" },
+        "averageLatencyMs": { "type": "number", "description": "Overall average reaction latency in milliseconds" },
+        "lastUpdated": { "type": "string", "format": "date-time", "description": "Last update timestamp" }
+      },
+      "required": ["userId", "brainPerformanceIndex", "currentDifficultyTier"]
+    },
+    "GameTrial": {
+      "title": "Game Trial Log",
+      "description": "Single completed cognitive trial record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Trial ID" },
+        "userId": { "type": "string", "description": "User ID" },
+        "gameType": { "type": "string", "enum": ["stroop", "memory", "nback", "speedmatch", "shadowmatch", "patternexplorer"], "description": "Mini-game played" },
+        "isCorrect": { "type": "boolean", "description": "Whether the trial was answered correctly" },
+        "latencyMs": { "type": "number", "description": "Reaction latency in milliseconds" },
+        "profileType": { "type": "string", "description": "Active profile during trial" },
+        "difficultyTier": { "type": "number", "description": "Active difficulty tier" },
+        "timestamp": { "type": "string", "format": "date-time", "description": "Trial timestamp" }
+      },
+      "required": ["userId", "gameType", "isCorrect", "latencyMs"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "User main profile document"
+    },
+    "/users/{userId}/progress/summary": {
+      "schema": { "$ref": "#/entities/UserProgress" },
+      "description": "User aggregate progress stats"
+    },
+    "/users/{userId}/trials/{trialId}": {
+      "schema": { "$ref": "#/entities/GameTrial" },
+      "description": "Individual cognitive trial logs"
+    }
+  }
+}

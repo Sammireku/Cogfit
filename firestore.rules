@@ -1,0 +1,36 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Global Safety Net: Default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Helper functions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // User Profile collection
+    match /users/{userId} {
+      allow read: if isSignedIn();
+      allow write: if isOwner(userId);
+
+      // User Progress sub-document
+      match /progress/summary {
+        allow read: if isSignedIn();
+        allow write: if isOwner(userId);
+      }
+
+      // Game Trials sub-collection
+      match /trials/{trialId} {
+        allow read, write: if isOwner(userId);
+      }
+    }
+  }
+}
