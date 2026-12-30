@@ -4,8 +4,8 @@ import { Brain } from 'lucide-react';
 
 interface BrainLoadingScreenProps {
   /** Progress from 0 to 100:
-   *  0–52%  : Neurons fire inward from every 3D direction to assemble the brain.
-   *  52–100%: Assembled brain rotates, glows, and fires synaptic pulses (~2s).
+   *  0–38%  (~1.9s): 1,600 neurons fire inward from every screen edge to form the brain.
+   *  38–100% (~3.1s): Assembled brain rotates, glows, and fires synaptic pulses.
    */
   progress: number;
   /** Optional short label beneath the progress bar */
@@ -23,10 +23,10 @@ const LOBE_COLORS = {
 type LobeKey = keyof typeof LOBE_COLORS;
 
 /**
- * Centered Three.js 3D brain modeled after Insights' SynapticBrain3D.
- * First fires neurons inward from every 3D direction (with luminous streaks)
- * to assemble the cortex, then illuminates and animates the living brain
- * with traveling synaptic pulses for ~2 seconds before transitioning home.
+ * Full-viewport Three.js 3D brain loader modeled after Insights' SynapticBrain3D.
+ * 1,600 neurons + luminous streak trails rush inward from the actual edges of
+ * the screen (~1.9s) to assemble the cortex, then the living brain illuminates
+ * and fires synaptic pulses (~3.1s) before transitioning to the homepage.
  */
 export const BrainLoadingScreen: React.FC<BrainLoadingScreenProps> = ({
   progress,
@@ -48,14 +48,16 @@ export const BrainLoadingScreen: React.FC<BrainLoadingScreenProps> = ({
     let animationId = 0;
 
     try {
-      const width = container.clientWidth || 320;
-      const height = container.clientHeight || 320;
+      const width = container.clientWidth || window.innerWidth;
+      const height = container.clientHeight || window.innerHeight;
+      const aspect = width / height;
 
       const scene = new THREE.Scene();
 
-      // Pull camera back slightly so converging outer neurons sweep visibly from every edge
-      const camera = new THREE.PerspectiveCamera(46, width / height, 0.1, 250);
-      camera.position.set(0, 0, 27);
+      // Keep the assembled brain cleanly sized across desktop & narrow mobile viewports
+      const camera = new THREE.PerspectiveCamera(46, aspect, 0.1, 300);
+      const getCameraZ = (a: number) => (a < 0.75 ? 36 : a < 1.1 ? 30 : 27);
+      camera.position.set(0, 0, getCameraZ(aspect));
       camera.lookAt(0, 0, 0);
 
       renderer = new THREE.WebGLRenderer({
@@ -69,26 +71,58 @@ export const BrainLoadingScreen: React.FC<BrainLoadingScreenProps> = ({
       container.appendChild(renderer.domElement);
 
       const brainGroup = new THREE.Group();
-      brainGroup.scale.set(1.08, 1.08, 1.08);
+      brainGroup.scale.set(1.06, 1.06, 1.06);
       scene.add(brainGroup);
 
       // Lighting
       const ambient = new THREE.AmbientLight(0xffffff, 0.9);
       scene.add(ambient);
 
-      const cyanLight = new THREE.PointLight(0x00f5ff, 2.2, 65);
-      cyanLight.position.set(14, 15, 18);
+      const cyanLight = new THREE.PointLight(0x00f5ff, 2.2, 80);
+      cyanLight.position.set(16, 16, 20);
       scene.add(cyanLight);
 
-      const violetLight = new THREE.PointLight(0xd946ef, 2.2, 65);
-      violetLight.position.set(-14, -12, 18);
+      const violetLight = new THREE.PointLight(0xd946ef, 2.2, 80);
+      violetLight.position.set(-16, -12, 20);
       scene.add(violetLight);
 
-      const flashLight = new THREE.PointLight(0xffffff, 0, 50);
-      flashLight.position.set(0, 0, 8);
+      const flashLight = new THREE.PointLight(0xffffff, 0, 60);
+      flashLight.position.set(0, 0, 10);
       scene.add(flashLight);
 
-      // 1. ANATOMICAL CORTICAL NEURONS — start scattered across a full 3D sphere
+      // Compute viewport-aware outer spawn bounds so neurons literally start at screen edges
+      const getEdgeSpawnPoint = () => {
+        const halfV = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.position.z;
+        const halfH = halfV * camera.aspect;
+        const edge = Math.floor(Math.random() * 4);
+        const pad = 1.08 + Math.random() * 0.25; // slightly beyond screen edge
+        const zDepth = (Math.random() - 0.5) * 26;
+
+        let x = 0;
+        let y = 0;
+        if (edge === 0) {
+          // Top edge
+          x = (Math.random() * 2 - 1) * halfH * pad;
+          y = halfV * pad;
+        } else if (edge === 1) {
+          // Bottom edge
+          x = (Math.random() * 2 - 1) * halfH * pad;
+          y = -halfV * pad;
+        } else if (edge === 2) {
+          // Left edge
+          x = -halfH * pad;
+          y = (Math.random() * 2 - 1) * halfV * pad;
+        } else {
+          // Right edge
+          x = halfH * pad;
+          y = (Math.random() * 2 - 1) * halfV * pad;
+        }
+
+        // Convert to brainGroup local-friendly radial vector
+        return new THREE.Vector3(x / 1.06, y / 1.06, zDepth);
+      };
+
+      // 1. 1,600 ANATOMICAL CORTICAL NEURONS — launched from actual screen edges
       const particleCount = 1600;
       const geometry = new THREE.BufferGeometry();
       const currentPositions = new Float32Array(particleCount * 3);
@@ -108,7 +142,7 @@ export const BrainLoadingScreen: React.FC<BrainLoadingScreenProps> = ({
       };
 
       for (let i = 0; i < particleCount; i++) {
-        // Anatomical brain target coordinate
+        // Target coordinate inside the 3D cortical lobes
         const hemisphere = Math.random() > 0.5 ? 1 : -1;
         const u = Math.random() * Math.PI * 2;
         const v = Math.acos(Math.random() * 2 - 1);
@@ -136,35 +170,32 @@ export const BrainLoadingScreen: React.FC<BrainLoadingScreenProps> = ({
         targetPositions[idx + 1] = ty;
         targetPositions[idx + 2] = tz;
 
-        // Outer spherical start coordinate firing inward from every direction
-        const theta = Math.random() * Math.PI * 2;
-        const phi = Math.acos(Math.random() * 2 - 1);
-        const radius = 17 + Math.random() * 20;
-        const sx = radius * Math.sin(phi) * Math.cos(theta);
-        const sy = radius * Math.sin(phi) * Math.sin(theta);
-        const sz = radius * Math.cos(phi);
+        // Spawn along the four viewport edges
+        const sp = getEdgeSpawnPoint();
+        startPositions[idx] = sp.x;
+        startPositions[idx + 1] = sp.y;
+        startPositions[idx + 2] = sp.z;
 
-        startPositions[idx] = sx;
-        startPositions[idx + 1] = sy;
-        startPositions[idx + 2] = sz;
+        currentPositions[idx] = sp.x;
+        currentPositions[idx + 1] = sp.y;
+        currentPositions[idx + 2] = sp.z;
 
-        currentPositions[idx] = sx;
-        currentPositions[idx + 1] = sy;
-        currentPositions[idx + 2] = sz;
-
-        // Gentle perpendicular swirl offset for organic converging arcs
-        const dir = new THREE.Vector3(tx - sx, ty - sy, tz - sz).normalize();
-        const randUp = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
+        // Organic curved inward swirl vector
+        const dir = new THREE.Vector3(tx - sp.x, ty - sp.y, tz - sp.z).normalize();
+        const randUp = new THREE.Vector3(
+          Math.random() - 0.5,
+          Math.random() - 0.5,
+          Math.random() - 0.5
+        ).normalize();
         const perp = new THREE.Vector3().crossVectors(dir, randUp).normalize();
-        const swirlAmp = 1.2 + Math.random() * 2.8;
+        const swirlAmp = 1.4 + Math.random() * 3.2;
         swirlAxes[idx] = perp.x * swirlAmp;
         swirlAxes[idx + 1] = perp.y * swirlAmp;
         swirlAxes[idx + 2] = perp.z * swirlAmp;
 
-        // Staggered arrival so neurons stream continuously toward the center
-        startDelays[i] = Math.random() * 0.28;
+        // Slight stagger so the 1,600 neurons stream smoothly inward across the 1–2s window
+        startDelays[i] = Math.random() * 0.24;
 
-        // Assign lobe color
         let lobeKey: LobeKey = 'frontal';
         if (tz > 1.8) lobeKey = 'frontal';
         else if (ty > 1.0 && tz <= 1.8 && tz >= -2.0) lobeKey = 'parietal';
@@ -190,10 +221,10 @@ export const BrainLoadingScreen: React.FC<BrainLoadingScreenProps> = ({
       geometry.setAttribute('color', colorAttr);
 
       const particleMaterial = new THREE.PointsMaterial({
-        size: 0.42,
+        size: 0.44,
         vertexColors: true,
         transparent: true,
-        opacity: 0.95,
+        opacity: 0.96,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       });
@@ -201,8 +232,8 @@ export const BrainLoadingScreen: React.FC<BrainLoadingScreenProps> = ({
       const particles = new THREE.Points(geometry, particleMaterial);
       brainGroup.add(particles);
 
-      // 2. INWARD NEURON STREAKS (light trails firing toward the center during formation)
-      const streakCount = 110;
+      // 2. FULL-SCREEN INWARD NEURON STREAKS (light trails sweeping in from screen edges)
+      const streakCount = 140;
       const streakGeo = new THREE.BufferGeometry();
       const streakPositions = new Float32Array(streakCount * 2 * 3);
       const streakColors = new Float32Array(streakCount * 2 * 3);
@@ -215,14 +246,7 @@ export const BrainLoadingScreen: React.FC<BrainLoadingScreenProps> = ({
       const lobeKeys: LobeKey[] = ['frontal', 'parietal', 'temporal', 'occipital', 'cerebellum'];
 
       for (let s = 0; s < streakCount; s++) {
-        const theta = Math.random() * Math.PI * 2;
-        const phi = Math.acos(Math.random() * 2 - 1);
-        const radius = 19 + Math.random() * 14;
-        const start = new THREE.Vector3(
-          radius * Math.sin(phi) * Math.cos(theta),
-          radius * Math.sin(phi) * Math.sin(theta),
-          radius * Math.cos(phi)
-        );
+        const start = getEdgeSpawnPoint();
         const key = lobeKeys[s % lobeKeys.length];
         const list = lobePoints[key];
         const end =
@@ -233,19 +257,18 @@ export const BrainLoadingScreen: React.FC<BrainLoadingScreenProps> = ({
         streakMeta.push({
           start,
           end,
-          offset: Math.random() * 0.65,
-          speed: 1.15 + Math.random() * 0.55,
+          offset: Math.random() * 0.48,
+          speed: 1.15 + Math.random() * 0.5,
         });
 
         const c = new THREE.Color(LOBE_COLORS[key]);
         const sIdx = s * 6;
-        // Bright white head leading into the brain, colored fading tail behind
-        streakColors[sIdx] = c.r * 0.2;
-        streakColors[sIdx + 1] = c.g * 0.2;
-        streakColors[sIdx + 2] = c.b * 0.2;
-        streakColors[sIdx + 3] = Math.min(1, c.r + 0.55);
-        streakColors[sIdx + 4] = Math.min(1, c.g + 0.55);
-        streakColors[sIdx + 5] = Math.min(1, c.b + 0.55);
+        streakColors[sIdx] = c.r * 0.15;
+        streakColors[sIdx + 1] = c.g * 0.15;
+        streakColors[sIdx + 2] = c.b * 0.15;
+        streakColors[sIdx + 3] = Math.min(1, c.r + 0.6);
+        streakColors[sIdx + 4] = Math.min(1, c.g + 0.6);
+        streakColors[sIdx + 5] = Math.min(1, c.b + 0.6);
       }
 
       const streakPosAttr = new THREE.BufferAttribute(streakPositions, 3);
@@ -255,7 +278,7 @@ export const BrainLoadingScreen: React.FC<BrainLoadingScreenProps> = ({
       const streakMat = new THREE.LineBasicMaterial({
         vertexColors: true,
         transparent: true,
-        opacity: 0.9,
+        opacity: 0.92,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       });
@@ -263,7 +286,7 @@ export const BrainLoadingScreen: React.FC<BrainLoadingScreenProps> = ({
       const streaks = new THREE.LineSegments(streakGeo, streakMat);
       brainGroup.add(streaks);
 
-      // 3. AXON PATHWAY TRACTS & TRAVELING SYNAPTIC PULSES (ignite once formed)
+      // 3. AXON PATHWAY TRACTS & TRAVELING SYNAPTIC PULSES (ignite for the ~3.1s live brain phase)
       const pathwayGroup = new THREE.Group();
       brainGroup.add(pathwayGroup);
 
@@ -297,7 +320,7 @@ export const BrainLoadingScreen: React.FC<BrainLoadingScreenProps> = ({
           const mid = new THREE.Vector3().addVectors(start, end).multiplyScalar(0.35);
 
           const curve = new THREE.CatmullRomCurve3([start, mid, end]);
-          const tubeGeo = new THREE.TubeGeometry(curve, 18, 0.048, 6, false);
+          const tubeGeo = new THREE.TubeGeometry(curve, 18, 0.05, 6, false);
           const tubeMat = new THREE.MeshBasicMaterial({
             color: pair.color,
             transparent: true,
@@ -325,12 +348,12 @@ export const BrainLoadingScreen: React.FC<BrainLoadingScreenProps> = ({
             mat: pulseMat,
             curve,
             t: Math.random(),
-            speed: 0.015 + Math.random() * 0.02,
+            speed: 0.014 + Math.random() * 0.02,
           });
         }
       });
 
-      brainGroup.rotation.y = -0.4;
+      brainGroup.rotation.y = -0.35;
       brainGroup.rotation.x = 0.14;
 
       const clock = new THREE.Clock();
@@ -338,34 +361,34 @@ export const BrainLoadingScreen: React.FC<BrainLoadingScreenProps> = ({
       const animate = () => {
         animationId = requestAnimationFrame(animate);
         const elapsed = clock.getElapsedTime();
-        const norm = progressRef.current / 100; // 0 -> 1
+        const norm = progressRef.current / 100; // 0 -> 1 over 5 seconds
 
-        // Formation phase: 0.00 -> 0.52 | Living brain phase: 0.52 -> 1.00
-        const formEnd = 0.52;
+        // 0.00 -> 0.38 (~1.9s): neurons rush inward from screen edges to form the brain
+        // 0.38 -> 1.00 (~3.1s): formed living brain orbits, glows, and fires synaptic pulses
+        const formEnd = 0.38;
         const formGlobal = Math.min(1, norm / formEnd);
         const activePhase = Math.max(0, Math.min(1, (norm - formEnd) / (1 - formEnd)));
 
-        // Rotation accelerates smoothly once formed so the living 3D brain shines
-        brainGroup.rotation.y += 0.006 + activePhase * 0.014;
+        // Smooth rotation — keep front steady during edge-entry then glide into orbital showcase
+        brainGroup.rotation.y += 0.004 + activePhase * 0.016;
         const breathe =
           formGlobal < 1
-            ? 1.02
-            : 1.06 + Math.sin(elapsed * 3.4) * 0.035 + Math.exp(-activePhase * 6) * 0.08;
+            ? 1.0
+            : 1.06 + Math.sin(elapsed * 3.1) * 0.035 + Math.exp(-activePhase * 6) * 0.09;
         brainGroup.scale.set(breathe, breathe, breathe);
 
-        // Update converging neuron particle positions & colors
         const pArr = posAttr.array as Float32Array;
         const cArr = colorAttr.array as Float32Array;
 
-        // Arrival burst flash right as formation hits 100%
-        const arrivalFlash = Math.max(0, Math.exp(-Math.pow((norm - formEnd) / 0.085, 2)));
+        // Luminous burst flash as the 1,600 neurons lock into the cortex
+        const arrivalFlash = Math.max(0, Math.exp(-Math.pow((norm - formEnd) / 0.075, 2)));
 
         for (let i = 0; i < particleCount; i++) {
           const delay = startDelays[i];
           const local = Math.max(0, Math.min(1, (formGlobal - delay) / (1 - delay)));
-          // Fast inward rush that snaps cleanly onto the cortical surface
-          const eased = 1 - Math.pow(1 - local, 3.2);
-          const swirlFactor = Math.sin(local * Math.PI) * (1 - local * 0.4);
+          // Crisp acceleration inward that snaps smoothly onto the target lobe
+          const eased = 1 - Math.pow(1 - local, 3.0);
+          const swirlFactor = Math.sin(local * Math.PI) * (1 - local * 0.45);
 
           const idx = i * 3;
           pArr[idx] =
@@ -382,8 +405,7 @@ export const BrainLoadingScreen: React.FC<BrainLoadingScreenProps> = ({
             swirlAxes[idx + 2] * swirlFactor;
 
           const shimmer = 0.8 + 0.2 * Math.sin(elapsed * 6.0 + i * 0.09);
-          const brightness =
-            (0.45 + 0.55 * eased + arrivalFlash * 0.7) * shimmer;
+          const brightness = (0.48 + 0.52 * eased + arrivalFlash * 0.72) * shimmer;
 
           cArr[idx] = Math.min(1, baseColors[idx] * brightness + arrivalFlash * 0.45);
           cArr[idx + 1] = Math.min(1, baseColors[idx + 1] * brightness + arrivalFlash * 0.45);
@@ -392,26 +414,24 @@ export const BrainLoadingScreen: React.FC<BrainLoadingScreenProps> = ({
 
         posAttr.needsUpdate = true;
         colorAttr.needsUpdate = true;
-        particleMaterial.size = 0.42 - formGlobal * 0.05 + arrivalFlash * 0.14;
+        particleMaterial.size = 0.44 - formGlobal * 0.07 + arrivalFlash * 0.14;
 
-        // Update inward meteor-like neuron streaks during formation
+        // Update edge-to-center light streaks during the 1.9s convergence
         const sArr = streakPosAttr.array as Float32Array;
-        const streakOpacity = Math.max(0, 1 - Math.max(0, (norm - 0.36) / 0.22));
-        streakMat.opacity = streakOpacity * 0.9;
+        const streakOpacity = Math.max(0, 1 - Math.max(0, (norm - 0.28) / 0.16));
+        streakMat.opacity = streakOpacity * 0.92;
 
         if (streakOpacity > 0.01) {
           for (let s = 0; s < streakCount; s++) {
             const m = streakMeta[s];
-            const headT = Math.max(0, Math.min(1, ((norm / formEnd) * m.speed) - m.offset * 0.35));
-            const tailT = Math.max(0, headT - 0.16);
+            const headT = Math.max(0, Math.min(1, (norm / formEnd) * m.speed - m.offset * 0.3));
+            const tailT = Math.max(0, headT - 0.18);
             const sIdx = s * 6;
 
-            // Tail point
             sArr[sIdx] = m.start.x + (m.end.x - m.start.x) * tailT;
             sArr[sIdx + 1] = m.start.y + (m.end.y - m.start.y) * tailT;
             sArr[sIdx + 2] = m.start.z + (m.end.z - m.start.z) * tailT;
 
-            // Head point
             sArr[sIdx + 3] = m.start.x + (m.end.x - m.start.x) * headT;
             sArr[sIdx + 4] = m.start.y + (m.end.y - m.start.y) * headT;
             sArr[sIdx + 5] = m.start.z + (m.end.z - m.start.z) * headT;
@@ -419,9 +439,9 @@ export const BrainLoadingScreen: React.FC<BrainLoadingScreenProps> = ({
           streakPosAttr.needsUpdate = true;
         }
 
-        // Ignite axon tracts & rushing pulses as soon as brain forms
-        const synapseGlow = Math.max(0, Math.min(1, (norm - 0.4) / 0.18));
-        const tractOpacity = synapseGlow * (0.58 + arrivalFlash * 0.32);
+        // Ignite axon tracts & traveling pulses for the remaining ~3.1s live showcase
+        const synapseGlow = Math.max(0, Math.min(1, (norm - 0.3) / 0.14));
+        const tractOpacity = synapseGlow * (0.6 + arrivalFlash * 0.35);
         for (let m = 0; m < tractMaterials.length; m++) {
           tractMaterials[m].opacity = tractOpacity;
         }
@@ -429,16 +449,15 @@ export const BrainLoadingScreen: React.FC<BrainLoadingScreenProps> = ({
         for (let p = 0; p < pulseList.length; p++) {
           const item = pulseList[p];
           item.mat.opacity = synapseGlow * 0.98;
-          item.t = (item.t + item.speed * (1 + arrivalFlash * 0.8)) % 1;
+          item.t = (item.t + item.speed * (1 + arrivalFlash * 0.7)) % 1;
           item.curve.getPointAt(item.t, item.mesh.position);
           const pulseScale = 0.85 + 0.55 * Math.sin(elapsed * 9 + p);
           item.mesh.scale.setScalar(pulseScale);
         }
 
-        // Dynamic lights + formation burst flash
-        cyanLight.intensity = 1.8 + synapseGlow * 1.9;
-        violetLight.intensity = 1.8 + synapseGlow * 1.9;
-        flashLight.intensity = arrivalFlash * 4.5;
+        cyanLight.intensity = 1.9 + synapseGlow * 2.0;
+        violetLight.intensity = 1.9 + synapseGlow * 2.0;
+        flashLight.intensity = arrivalFlash * 5.0;
 
         renderer?.render(scene, camera);
       };
@@ -447,9 +466,11 @@ export const BrainLoadingScreen: React.FC<BrainLoadingScreenProps> = ({
 
       const handleResize = () => {
         if (!container || !renderer) return;
-        const w = container.clientWidth || 320;
-        const h = container.clientHeight || 320;
-        camera.aspect = w / h;
+        const w = container.clientWidth || window.innerWidth;
+        const h = container.clientHeight || window.innerHeight;
+        const a = w / h;
+        camera.aspect = a;
+        camera.position.z = getCameraZ(a);
         camera.updateProjectionMatrix();
         renderer.setSize(w, h);
       };
@@ -484,28 +505,32 @@ export const BrainLoadingScreen: React.FC<BrainLoadingScreenProps> = ({
   const clamped = Math.round(Math.max(0, Math.min(100, progress)));
 
   return (
-    <div className="flex flex-col items-center justify-center gap-4 px-4 w-full">
-      {/* Large open viewport so converging neurons fly freely from every edge */}
-      <div className="relative flex items-center justify-center w-full">
+    <div className="fixed inset-0 flex flex-col items-center justify-between py-12 sm:py-16 px-4 pointer-events-none">
+      {/* Full-viewport WebGL canvas so neurons truly fire in from every screen edge */}
+      {!webglFailed ? (
         <div
-          className="absolute w-72 h-72 sm:w-96 sm:h-96 rounded-full bg-gradient-to-tr from-[#635BFF]/25 via-[#00F5FF]/15 to-[#D946EF]/25 blur-3xl pointer-events-none transition-opacity duration-500"
-          style={{ opacity: 0.25 + (clamped / 100) * 0.7 }}
+          ref={mountRef}
+          className="fixed inset-0 w-full h-full pointer-events-none"
+          aria-hidden="true"
         />
-
-        <div className="relative w-[320px] h-[320px] sm:w-[440px] sm:h-[440px] flex items-center justify-center">
-          {!webglFailed ? (
-            <div ref={mountRef} className="w-full h-full" aria-hidden="true" />
-          ) : (
-            <div className="flex items-center justify-center w-full h-full">
-              <Brain className="w-28 h-28 text-[#818CF8] animate-pulse" />
-            </div>
-          )}
+      ) : (
+        <div className="fixed inset-0 flex items-center justify-center pointer-events-none">
+          <Brain className="w-28 h-28 text-[#818CF8] animate-pulse" />
         </div>
-      </div>
+      )}
 
-      {/* Minimal label + luminous progress bar */}
-      <div className="w-60 sm:w-72 space-y-2 text-center -mt-4">
-        <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
+      {/* Atmospheric center nebula glow behind the forming brain */}
+      <div
+        className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-80 h-80 sm:w-[440px] sm:h-[440px] rounded-full bg-gradient-to-tr from-[#635BFF]/25 via-[#00F5FF]/15 to-[#D946EF]/25 blur-3xl pointer-events-none transition-opacity duration-500"
+        style={{ opacity: 0.22 + (clamped / 100) * 0.72 }}
+      />
+
+      {/* Top spacer slot keeps progress cleanly anchored at bottom while logo badge sits in AppSplashAndLoader */}
+      <div className="h-8" />
+
+      {/* Minimal luminous progress bar */}
+      <div className="relative z-10 w-64 sm:w-72 space-y-2 text-center">
+        <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden backdrop-blur-sm">
           <div
             className="h-full rounded-full bg-gradient-to-r from-[#635BFF] via-[#00F5FF] to-[#10B981] transition-[width] duration-100 ease-linear shadow-[0_0_12px_rgba(0,245,255,0.45)]"
             style={{ width: `${clamped}%` }}

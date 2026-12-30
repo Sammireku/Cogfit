@@ -27,7 +27,7 @@ const LOADING_MESSAGES = [
 export const AppSplashAndLoader: React.FC<AppSplashAndLoaderProps> = ({
   onComplete,
   splashDurationMs = 950,
-  loadingDurationMs = 4200,
+  loadingDurationMs = 5000,
 }) => {
   const [phase, setPhase] = useState<'splash' | 'loading' | 'done'>('splash');
   const [progress, setProgress] = useState<number>(0);
@@ -49,7 +49,7 @@ export const AppSplashAndLoader: React.FC<AppSplashAndLoaderProps> = ({
     const tick = (now: number) => {
       const elapsed = now - start;
       const ratio = Math.min(1, elapsed / loadingDurationMs);
-      // Linear progress: 0–52% (~2.2s) neuron convergence -> 52–100% (~2.0s) live brain animation
+      // Linear 5s progress: 0–38% (~1.9s) edge-to-center formation -> 38–100% (~3.1s) live brain
       setProgress(ratio * 100);
 
       if (ratio < 1) {
@@ -67,7 +67,7 @@ export const AppSplashAndLoader: React.FC<AppSplashAndLoaderProps> = ({
   }, [phase, loadingDurationMs, onComplete]);
 
   const messageIdx =
-    progress < 30 ? 0 : progress < 52 ? 1 : progress < 92 ? 2 : 3;
+    progress < 20 ? 0 : progress < 38 ? 1 : progress < 92 ? 2 : 3;
 
   return (
     <AnimatePresence>
@@ -117,13 +117,13 @@ export const AppSplashAndLoader: React.FC<AppSplashAndLoaderProps> = ({
             ) : (
               <motion.div
                 key="brain-loader"
-                initial={{ opacity: 0, scale: 0.95 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.98 }}
-                transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-                className="relative z-10 flex flex-col items-center justify-center gap-4"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.35, ease: 'easeOut' }}
+                className="fixed inset-0 z-10"
               >
-                <div className="flex items-center gap-2">
+                <div className="fixed top-10 sm:top-12 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 pointer-events-none">
                   <img
                     src={APP_LOGO_MARK_SRC}
                     alt="Cogfit"
