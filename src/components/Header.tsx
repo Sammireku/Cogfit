@@ -95,11 +95,12 @@ export const Header: React.FC<HeaderProps> = ({
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-[#E8E8F0] px-3 sm:px-6 py-2.5 w-full">
       <div className="w-full max-w-7xl mx-auto flex flex-row items-center justify-between gap-3">
         {/* LEFT: Clean Brand Wordmark */}
-        <div className="flex items-center gap-2.5 shrink-0">
-          <div className="w-9 h-9 rounded-xl bg-[#1E1B4B] flex items-center justify-center text-white font-extrabold text-sm shadow-sm">
-            <span className="leading-none">C</span>
-            <span className="w-1.5 h-1.5 rounded-full bg-[#F97360] ml-0.5 mt-2" />
-          </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <img
+            src="/cogfit-logo-mark.png"
+            alt="Cogfit"
+            className="w-9 h-9 object-contain"
+          />
           <span className="text-base sm:text-lg font-extrabold tracking-tight text-[#1E1B4B] whitespace-nowrap shrink-0">
             Cogfit
           </span>

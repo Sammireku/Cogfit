@@ -62,6 +62,7 @@ import { CognitiveChallengeModal } from './components/CognitiveChallengeModal';
 import { ThemeSettingsPanel } from './components/ThemeSettingsPanel';
 import { AiCoachNotification } from './components/AiCoachNotification';
 import { AchievementShareModal } from './components/AchievementShareModal';
+import { AppSplashAndLoader } from './components/AppSplashAndLoader';
 import { triggerHaptic } from './utils/haptics';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -884,6 +885,9 @@ export default function App() {
         adhdFlowState ? 'cogfit-adhd-flow' : ''
       } ${tremorSupport ? 'cogfit-tremor-snap' : ''}`}
     >
+      {/* White Logo Splash Screen -> Centered 3D Brain Loading Screen */}
+      <AppSplashAndLoader />
+
       {/* Onboarding Modal */}
       <OnboardingModal />
 
