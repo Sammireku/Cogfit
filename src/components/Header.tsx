@@ -1,22 +1,13 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
-  Zap,
-  Grid,
-  ChevronDown,
   User,
-  Award,
-  Brain,
-  Flame,
-  Settings,
-  Eye,
   Check,
   Volume2,
   VolumeX,
-  Users,
-  Camera,
   Sliders,
   Activity,
-  RefreshCw
+  X,
+  Zap,
 } from 'lucide-react';
 import { AgeBracketKey } from '../types/godot';
 import { AGE_BRACKETS } from '../data/profiles';
@@ -25,61 +16,34 @@ import { useBackgroundSync } from '../hooks/useBackgroundSync';
 import { triggerHaptic } from '../utils/haptics';
 
 interface HeaderProps {
-  activeGame:
-    | 'stroop'
-    | 'memory'
-    | 'nback'
-    | 'speedmatch'
-    | 'taskswitcher'
-    | 'taskmatrix'
-    | 'spatialorientation'
-    | 'wordsynapse'
-    | 'kids'
-    | 'coop'
-    | 'matrixreasoning'
-    | 'spatialgrid'
-    | 'symbolsearch'
-    | 'strooptask'
-    | 'auditorypitch'
-    | 'inhibitionimpulse'
-    | 'complexpattern';
-  setActiveGame: (game: any) => void;
+  activeGame?: string;
+  setActiveGame?: (game: any) => void;
   activeAgeBracket: AgeBracketKey;
   setActiveAgeBracket: (bracket: AgeBracketKey) => void;
   onOpenDashboard: () => void;
   currentBPI?: number;
-
-  // Theme Parameters
-  currentTheme: 'playful' | 'neumorphic' | 'highcontrast';
-  setCurrentTheme: (theme: 'playful' | 'neumorphic' | 'highcontrast') => void;
-  
-  // Accessibility Toggles
+  currentTheme?: 'playful' | 'neumorphic' | 'highcontrast';
+  setCurrentTheme?: (theme: 'playful' | 'neumorphic' | 'highcontrast') => void;
   adhdFlowState: boolean;
   setAdhdFlowState: (val: boolean) => void;
   tremorSupport: boolean;
   setTremorSupport: (val: boolean) => void;
   dyscalculiaShapes: boolean;
   setDyscalculiaShapes: (val: boolean) => void;
-
-  // Sound preference bindings
   soundEnabled: boolean;
   setSoundEnabled: (val: boolean) => void;
-
-  // User Profile Picture & Multi-User Integration
   activeProfilePhoto?: string;
   activeProfileName?: string;
   onOpenMultiUserModal: () => void;
+  onOpenChallenge?: () => void;
+  neuroCurrency?: number;
 }
 
 export const Header: React.FC<HeaderProps> = ({
-  activeGame,
-  setActiveGame,
   activeAgeBracket,
   setActiveAgeBracket,
   onOpenDashboard,
   currentBPI = 650,
-  currentTheme,
-  setCurrentTheme,
   adhdFlowState,
   setAdhdFlowState,
   tremorSupport,
@@ -91,311 +55,238 @@ export const Header: React.FC<HeaderProps> = ({
   activeProfilePhoto,
   activeProfileName = 'Player 1',
   onOpenMultiUserModal,
+  onOpenChallenge,
+  neuroCurrency,
 }) => {
-  const { user, progress } = useAuth();
-  const { isOnline, isSyncing, pendingCount } = useBackgroundSync();
-  const [isAgePickerOpen, setIsAgePickerOpen] = useState(false);
-  const [isGameMenuOpen, setIsGameMenuOpen] = useState(false);
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const { progress } = useAuth();
+  const { pendingCount } = useBackgroundSync();
+  const [isFilterOpen, setIsFilterOpen] = useState(false);
+  const filterRef = useRef<HTMLDivElement>(null);
 
-  const currentBracketConfig = AGE_BRACKETS[activeAgeBracket] || AGE_BRACKETS['26-55'];
   const effectiveBpi = progress?.brainPerformanceIndex || currentBPI;
 
+  const activeFilterCount =
+    (adhdFlowState ? 1 : 0) + (tremorSupport ? 1 : 0) + (dyscalculiaShapes ? 1 : 0);
+
+  // Close open filter container when clicking/tapping anywhere outside on screen
+  useEffect(() => {
+    if (!isFilterOpen) return;
+    const handleOutsideClick = (event: MouseEvent | TouchEvent) => {
+      if (filterRef.current && !filterRef.current.contains(event.target as Node)) {
+        setIsFilterOpen(false);
+      }
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsFilterOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('touchstart', handleOutsideClick);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('touchstart', handleOutsideClick);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [isFilterOpen]);
+
   return (
-    <header className="sticky top-0 z-40 bg-slate-900/95 backdrop-blur-md border-b border-slate-800/80 px-2 sm:px-4 md:px-6 py-2.5 shadow-lg w-full">
-      <div className="w-full max-w-7xl mx-auto flex flex-row items-center justify-between gap-2">
-        
-        {/* LEFT: Brand Logo & Co-Op Indicator */}
-        <div className="flex items-center gap-2 shrink-0">
-          <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-blue-600 via-indigo-500 to-emerald-400 flex items-center justify-center text-white font-black text-sm shadow-md tracking-wider">
-            C
+    <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-[#E8E8F0] px-3 sm:px-6 py-2.5 w-full">
+      <div className="w-full max-w-7xl mx-auto flex flex-row items-center justify-between gap-3">
+        {/* LEFT: Clean Brand Wordmark */}
+        <div className="flex items-center gap-2.5 shrink-0">
+          <div className="w-9 h-9 rounded-xl bg-[#1E1B4B] flex items-center justify-center text-white font-extrabold text-sm shadow-sm">
+            <span className="leading-none">C</span>
+            <span className="w-1.5 h-1.5 rounded-full bg-[#F97360] ml-0.5 mt-2" />
           </div>
-          <span className="text-sm md:text-base font-black tracking-tight text-white hidden sm:block">
+          <span className="text-base sm:text-lg font-extrabold tracking-tight text-[#1E1B4B] whitespace-nowrap shrink-0">
             Cogfit
           </span>
         </div>
 
-        {/* CENTER: Game Suite Dropdown */}
-        <div className="relative">
-          <button
-            onClick={() => {
-              triggerHaptic('tap');
-              setIsGameMenuOpen(!isGameMenuOpen);
-              setIsSettingsOpen(false);
-              setIsAgePickerOpen(false);
-            }}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-950 hover:bg-slate-800 border border-slate-800 rounded-xl text-xs font-black transition-all text-white shadow cursor-pointer uppercase tracking-wider font-mono"
-          >
-            <span>🧠 Game Suite</span>
-            <ChevronDown className={`w-3.5 h-3.5 text-slate-400 transition-transform ${isGameMenuOpen ? 'rotate-180' : ''}`} />
-          </button>
-
-          {isGameMenuOpen && (
-            <div className="absolute left-1/2 -translate-x-1/2 mt-2 w-72 sm:w-80 bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl p-3.5 z-50 grid grid-cols-1 gap-2.5 animate-in slide-in-from-top-2 duration-150">
-              <div className="text-[10px] font-mono text-slate-400 font-bold uppercase tracking-widest border-b border-slate-800 pb-1">
-                Neuroscientific Cognitive Suite
-              </div>
-
-              {/* NEW: Co-Op Parent-Child Game Feature Banner */}
-              <button
-                onClick={() => {
-                  triggerHaptic('selection');
-                  setActiveGame('coop');
-                  setIsGameMenuOpen(false);
-                }}
-                className={`p-2.5 rounded-xl border text-left flex items-center justify-between transition-all cursor-pointer ${
-                  activeGame === 'coop'
-                    ? 'bg-gradient-to-r from-pink-600 to-indigo-600 text-white border-pink-400 font-bold shadow-md'
-                    : 'bg-pink-950/30 hover:bg-pink-950/60 text-pink-200 border-pink-500/30'
-                }`}
-              >
-                <div className="flex items-center gap-2">
-                  <span className="text-lg">🤝</span>
-                  <div>
-                    <span className="text-xs font-black block">Parent &amp; Child Duo Sync</span>
-                    <span className="text-[9px] text-pink-300 block">2-Player Same-Screen Co-Op</span>
-                  </div>
-                </div>
-                <span className="text-[9px] font-mono bg-pink-500/30 text-pink-300 px-1.5 py-0.5 rounded uppercase font-bold">
-                  NEW
-                </span>
-              </button>
-
-              {/* Standard Categories */}
-              <div className="grid grid-cols-2 gap-1.5">
-                <button
-                  onClick={() => { triggerHaptic('selection'); setActiveGame('stroop'); setIsGameMenuOpen(false); }}
-                  className={`p-1.5 text-left rounded-lg text-[11px] font-bold transition-all ${
-                    activeGame === 'stroop' ? 'bg-blue-600 text-white' : 'bg-slate-950 text-slate-300 hover:bg-slate-800'
-                  }`}
-                >
-                  🎯 Stroop
-                </button>
-                <button
-                  onClick={() => { triggerHaptic('selection'); setActiveGame('taskswitcher'); setIsGameMenuOpen(false); }}
-                  className={`p-1.5 text-left rounded-lg text-[11px] font-bold transition-all ${
-                    activeGame === 'taskswitcher' ? 'bg-blue-600 text-white' : 'bg-slate-950 text-slate-300 hover:bg-slate-800'
-                  }`}
-                >
-                  🔄 Task Switcher
-                </button>
-                <button
-                  onClick={() => { triggerHaptic('selection'); setActiveGame('memory'); setIsGameMenuOpen(false); }}
-                  className={`p-1.5 text-left rounded-lg text-[11px] font-bold transition-all ${
-                    activeGame === 'memory' ? 'bg-blue-600 text-white' : 'bg-slate-950 text-slate-300 hover:bg-slate-800'
-                  }`}
-                >
-                  🧠 Memory Grid
-                </button>
-                <button
-                  onClick={() => { triggerHaptic('selection'); setActiveGame('nback'); setIsGameMenuOpen(false); }}
-                  className={`p-1.5 text-left rounded-lg text-[11px] font-bold transition-all ${
-                    activeGame === 'nback' ? 'bg-blue-600 text-white' : 'bg-slate-950 text-slate-300 hover:bg-slate-800'
-                  }`}
-                >
-                  🌀 Dual N-Back
-                </button>
-                <button
-                  onClick={() => { triggerHaptic('selection'); setActiveGame('speedmatch'); setIsGameMenuOpen(false); }}
-                  className={`p-1.5 text-left rounded-lg text-[11px] font-bold transition-all ${
-                    activeGame === 'speedmatch' ? 'bg-blue-600 text-white' : 'bg-slate-950 text-slate-300 hover:bg-slate-800'
-                  }`}
-                >
-                  ⚡ Speed Match
-                </button>
-                <button
-                  onClick={() => { triggerHaptic('selection'); setActiveGame('taskmatrix'); setIsGameMenuOpen(false); }}
-                  className={`p-1.5 text-left rounded-lg text-[11px] font-bold transition-all ${
-                    activeGame === 'taskmatrix' ? 'bg-blue-600 text-white' : 'bg-slate-950 text-slate-300 hover:bg-slate-800'
-                  }`}
-                >
-                  📊 Task Matrix
-                </button>
-                <button
-                  onClick={() => { triggerHaptic('selection'); setActiveGame('spatialorientation'); setIsGameMenuOpen(false); }}
-                  className={`p-1.5 text-left rounded-lg text-[11px] font-bold transition-all ${
-                    activeGame === 'spatialorientation' ? 'bg-blue-600 text-white' : 'bg-slate-950 text-slate-300 hover:bg-slate-800'
-                  }`}
-                >
-                  🧭 3D Rotation
-                </button>
-                <button
-                  onClick={() => { triggerHaptic('selection'); setActiveGame('wordsynapse'); setIsGameMenuOpen(false); }}
-                  className={`p-1.5 text-left rounded-lg text-[11px] font-bold transition-all ${
-                    activeGame === 'wordsynapse' ? 'bg-blue-600 text-white' : 'bg-slate-950 text-slate-300 hover:bg-slate-800'
-                  }`}
-                >
-                  💬 Word Synapse
-                </button>
-              </div>
-
-              {/* Kids Zone Link */}
-              <button
-                onClick={() => { triggerHaptic('selection'); setActiveGame('kids'); setIsGameMenuOpen(false); }}
-                className="w-full py-1.5 bg-pink-600/30 hover:bg-pink-600/50 text-pink-300 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5"
-              >
-                <span>🌈 Kids Zone Gym</span>
-              </button>
-            </div>
-          )}
-        </div>
-
-        {/* RIGHT: UI Options, Accessibility Controls & User Profile Photo Upload */}
+        {/* RIGHT: BPI, Filter (Age Bracket + Accessibility), Profile */}
         <div className="flex items-center gap-2 shrink-0">
-          
-          {/* BPI & Background Sync Quick Button */}
           <button
             onClick={() => {
               triggerHaptic('tap');
+              setIsFilterOpen(false);
               onOpenDashboard();
             }}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-950 hover:bg-slate-800 border border-slate-800 hover:border-cyan-500/40 rounded-xl text-xs font-bold transition-all text-white cursor-pointer shadow"
+            className="flex items-center gap-1.5 px-3 py-2 bg-[#FAF9F5] hover:bg-[#EFEBFF] border border-[#E8E8F0] rounded-xl text-xs font-bold transition-colors text-[#1E1B4B] cursor-pointer whitespace-nowrap shrink-0"
             title="Open Cognitive Pulse & BPI Dashboard"
           >
-            <Activity className="w-3.5 h-3.5 text-cyan-400" />
-            <span className="font-mono text-cyan-300 font-black">{Math.round(effectiveBpi)}</span>
-            <span className="text-[10px] text-slate-400 font-mono hidden sm:inline">BPI</span>
+            <Activity className="w-3.5 h-3.5 text-[#635BFF]" />
+            <span className="tabular-nums font-extrabold text-[#1E1B4B]">
+              {Math.round(effectiveBpi)}
+            </span>
+            <span className="text-[11px] text-[#7C7B99] font-semibold hidden sm:inline">BPI</span>
             {pendingCount > 0 && (
-              <span className="flex h-2 w-2 relative">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
+              <span className="text-[10px] font-bold text-[#F97360] tabular-nums">
+                ({pendingCount})
               </span>
             )}
           </button>
 
-          {/* UI Skins & Accessibility Quick Controls Button */}
-          <div className="relative">
+          {/* Filter Dropdown: Age Bracket + Accessibility + Sound */}
+          <div className="relative" ref={filterRef}>
             <button
               onClick={() => {
                 triggerHaptic('tap');
-                setIsSettingsOpen(!isSettingsOpen);
-                setIsGameMenuOpen(false);
-                setIsAgePickerOpen(false);
+                setIsFilterOpen((prev) => !prev);
               }}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-950 hover:bg-slate-800 border border-slate-800 rounded-xl text-xs font-bold transition-all text-white cursor-pointer shadow"
-              title="UI Options & ADHD Controls"
+              className={`flex items-center gap-1.5 px-3 py-2 border rounded-xl text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                isFilterOpen || activeFilterCount > 0
+                  ? 'bg-[#EFEBFF] border-[#635BFF]/40 text-[#4C1D95]'
+                  : 'bg-[#FAF9F5] hover:bg-[#EFEBFF] border-[#E8E8F0] text-[#1E1B4B]'
+              }`}
+              title="Age Bracket & Accessibility Filters"
+              aria-expanded={isFilterOpen}
+              aria-label="Open Filter Options"
             >
-              <Sliders className="w-3.5 h-3.5 text-indigo-400" />
-              <span className="hidden sm:inline text-[11px]">Options</span>
+              <Sliders className="w-3.5 h-3.5" />
+              <span>Filter</span>
+              {activeFilterCount > 0 && (
+                <span className="w-4 h-4 rounded-full bg-[#635BFF] text-white text-[10px] font-extrabold flex items-center justify-center tabular-nums">
+                  {activeFilterCount}
+                </span>
+              )}
             </button>
 
-            {/* Direct Settings & Accessibility Modal Dropdown */}
-            {isSettingsOpen && (
-              <div className="absolute right-0 mt-2 w-72 sm:w-80 bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl p-4 z-50 space-y-4 text-xs text-white animate-in slide-in-from-top-2 duration-150">
-                <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-                  <span className="text-[10px] font-mono text-slate-400 font-bold uppercase tracking-widest">
-                    🎨 UI Themes &amp; Accessibility
+            {isFilterOpen && (
+              <div className="absolute right-0 mt-2 w-72 sm:w-80 bg-white border border-[#E8E8F0] rounded-2xl shadow-xl shadow-[#1E1B4B]/12 p-4 z-50 space-y-4 text-xs text-[#1E1B4B] max-h-[82vh] overflow-y-auto">
+                <div className="flex items-center justify-between border-b border-[#E8E8F0] pb-2.5">
+                  <span className="text-xs font-extrabold text-[#1E1B4B]">
+                    Filter &amp; Accessibility
                   </span>
-                  <button onClick={() => setIsSettingsOpen(false)} className="text-slate-400 hover:text-white text-xs">
-                    ✕
+                  <button
+                    onClick={() => setIsFilterOpen(false)}
+                    className="p-1 rounded-lg text-[#7C7B99] hover:text-[#1E1B4B] hover:bg-[#FAF9F5] cursor-pointer"
+                    aria-label="Close Filter Menu"
+                  >
+                    <X className="w-4 h-4" />
                   </button>
                 </div>
 
-                {/* 1. UI SKINS */}
+                {/* Age Bracket Selector */}
                 <div className="space-y-1.5">
-                  <span className="text-[10px] font-mono text-slate-400 uppercase font-bold block">UI Theme Skin</span>
+                  <span className="text-[11px] font-bold text-[#7C7B99] uppercase tracking-wider block">
+                    Age Bracket
+                  </span>
                   <div className="grid grid-cols-1 gap-1.5">
-                    <button
-                      onClick={() => {
-                        triggerHaptic('tap');
-                        setCurrentTheme('playful');
-                      }}
-                      className={`p-2 rounded-xl text-left font-bold transition-all flex items-center justify-between cursor-pointer ${
-                        currentTheme === 'playful' ? 'bg-pink-600 text-white' : 'bg-slate-950 text-slate-300 hover:bg-slate-850'
-                      }`}
-                    >
-                      <span>👦 Playful (Kids 5-11)</span>
-                      {currentTheme === 'playful' && <Check className="w-4 h-4 text-white" />}
-                    </button>
-                    <button
-                      onClick={() => {
-                        triggerHaptic('tap');
-                        setCurrentTheme('neumorphic');
-                      }}
-                      className={`p-2 rounded-xl text-left font-bold transition-all flex items-center justify-between cursor-pointer ${
-                        currentTheme === 'neumorphic' ? 'bg-cyan-600 text-white' : 'bg-slate-950 text-slate-300 hover:bg-slate-850'
-                      }`}
-                    >
-                      <span>💻 Neumorphic (Adults 12-55)</span>
-                      {currentTheme === 'neumorphic' && <Check className="w-4 h-4 text-white" />}
-                    </button>
-                    <button
-                      onClick={() => {
-                        triggerHaptic('tap');
-                        setCurrentTheme('highcontrast');
-                      }}
-                      className={`p-2 rounded-xl text-left font-bold transition-all flex items-center justify-between cursor-pointer ${
-                        currentTheme === 'highcontrast' ? 'bg-yellow-400 text-black' : 'bg-slate-950 text-slate-300 hover:bg-slate-850'
-                      }`}
-                    >
-                      <span>👓 High-Contrast (Seniors 56+)</span>
-                      {currentTheme === 'highcontrast' && <Check className="w-4 h-4 text-black" />}
-                    </button>
+                    {(Object.keys(AGE_BRACKETS) as AgeBracketKey[]).map((key) => {
+                      const cfg = AGE_BRACKETS[key];
+                      const isSelected = activeAgeBracket === key;
+                      return (
+                        <button
+                          key={key}
+                          onClick={() => {
+                            triggerHaptic('selection');
+                            setActiveAgeBracket(key);
+                            setIsFilterOpen(false);
+                          }}
+                          className={`px-3 py-2.5 rounded-xl text-left font-bold transition-colors flex items-center justify-between cursor-pointer ${
+                            isSelected
+                              ? 'bg-[#635BFF] text-white shadow-sm'
+                              : 'bg-[#FAF9F5] text-[#1E1B4B] hover:bg-[#EFEBFF]'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="truncate">{cfg.name}</span>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <span
+                              className={`text-[10px] font-bold tabular-nums ${
+                                isSelected ? 'text-white/85' : 'text-[#7C7B99]'
+                              }`}
+                            >
+                              {cfg.ageBracketKey}
+                            </span>
+                            {isSelected && <Check className="w-3.5 h-3.5" />}
+                          </div>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
-                {/* 2. ACCESSIBILITY CHECKBOXES */}
-                <div className="space-y-2 border-t border-slate-800 pt-3">
-                  <span className="text-[10px] font-mono text-pink-400 uppercase font-bold tracking-wider block">
-                    Neuro-Divergent Modifiers
+                {/* Built-in Accessibility Modes */}
+                <div className="space-y-2 border-t border-[#E8E8F0] pt-3">
+                  <span className="text-[11px] font-bold text-[#7C7B99] uppercase tracking-wider block">
+                    Accessibility
                   </span>
 
-                  <label className="flex items-center gap-2.5 p-2 rounded-xl bg-slate-950 border border-slate-850 cursor-pointer select-none hover:bg-slate-850">
+                  <label className="flex items-center gap-2.5 p-2.5 rounded-xl bg-[#EFEBFF]/60 border border-[#E8E8F0] cursor-pointer select-none hover:bg-[#EFEBFF]">
                     <input
                       type="checkbox"
                       checked={adhdFlowState}
                       onChange={(e) => {
                         triggerHaptic('tap');
                         setAdhdFlowState(e.target.checked);
+                        setIsFilterOpen(false);
                       }}
-                      className="rounded border-slate-700 bg-slate-900 text-indigo-500 focus:ring-0 cursor-pointer h-4 w-4"
+                      className="rounded border-[#C7C5E8] text-[#635BFF] cursor-pointer h-4 w-4"
                     />
                     <div>
-                      <span className="font-bold text-[11px] block">⏳ ADHD Flow Mode</span>
-                      <span className="text-[9px] text-slate-400 block">Removes flashing countdown timers</span>
+                      <span className="font-bold text-xs block text-[#1E1B4B]">ADHD Flow</span>
+                      <span className="text-[10px] text-[#5C5B7A] block">
+                        Spotlights active card, softens distractions
+                      </span>
                     </div>
                   </label>
 
-                  <label className="flex items-center gap-2.5 p-2 rounded-xl bg-slate-950 border border-slate-850 cursor-pointer select-none hover:bg-slate-850">
+                  <label className="flex items-center gap-2.5 p-2.5 rounded-xl bg-[#FFF2F0]/80 border border-[#E8E8F0] cursor-pointer select-none hover:bg-[#FFF2F0]">
                     <input
                       type="checkbox"
                       checked={tremorSupport}
                       onChange={(e) => {
                         triggerHaptic('tap');
                         setTremorSupport(e.target.checked);
+                        setIsFilterOpen(false);
                       }}
-                      className="rounded border-slate-700 bg-slate-900 text-indigo-500 focus:ring-0 cursor-pointer h-4 w-4"
+                      className="rounded border-[#F4C2BA] text-[#F97360] cursor-pointer h-4 w-4"
                     />
                     <div>
-                      <span className="font-bold text-[11px] block">🧲 Motor Tremor Snap</span>
-                      <span className="text-[9px] text-slate-400 block">Wider magnetic tap targets</span>
+                      <span className="font-bold text-xs block text-[#1E1B4B]">Tremor Snap</span>
+                      <span className="text-[10px] text-[#5C5B7A] block">
+                        Generous padding &amp; forgiving hit zones
+                      </span>
                     </div>
                   </label>
 
-                  <label className="flex items-center gap-2.5 p-2 rounded-xl bg-slate-950 border border-slate-850 cursor-pointer select-none hover:bg-slate-850">
+                  <label className="flex items-center gap-2.5 p-2.5 rounded-xl bg-[#D1FAE5]/55 border border-[#E8E8F0] cursor-pointer select-none hover:bg-[#D1FAE5]/80">
                     <input
                       type="checkbox"
                       checked={dyscalculiaShapes}
                       onChange={(e) => {
                         triggerHaptic('tap');
                         setDyscalculiaShapes(e.target.checked);
+                        setIsFilterOpen(false);
                       }}
-                      className="rounded border-slate-700 bg-slate-900 text-indigo-500 focus:ring-0 cursor-pointer h-4 w-4"
+                      className="rounded border-[#A7F3D0] text-[#059669] cursor-pointer h-4 w-4"
                     />
                     <div>
-                      <span className="font-bold text-[11px] block">🧩 Dyscalculia Shapes</span>
-                      <span className="text-[9px] text-slate-400 block">Replaces numbers with shapes</span>
+                      <span className="font-bold text-xs block text-[#1E1B4B]">
+                        Dyscalculia Shapes
+                      </span>
+                      <span className="text-[10px] text-[#5C5B7A] block">
+                        Geometric cues alongside numbers &amp; colors
+                      </span>
                     </div>
                   </label>
                 </div>
 
-                {/* 3. SOUND TOGGLE */}
-                <div className="flex items-center justify-between bg-slate-950 p-2.5 rounded-xl border border-slate-850">
+                {/* Sound Toggle */}
+                <div className="flex items-center justify-between bg-[#FAF9F5] p-2.5 rounded-xl border border-[#E8E8F0]">
                   <div className="flex items-center gap-2">
-                    {soundEnabled ? <Volume2 className="w-4 h-4 text-emerald-400" /> : <VolumeX className="w-4 h-4 text-slate-500" />}
+                    {soundEnabled ? (
+                      <Volume2 className="w-4 h-4 text-[#059669]" />
+                    ) : (
+                      <VolumeX className="w-4 h-4 text-[#7C7B99]" />
+                    )}
                     <div>
-                      <span className="font-bold text-[11px] text-slate-200 block">Soundscape</span>
-                      <span className="text-[9px] text-slate-400 block">Binaural brain waves</span>
+                      <span className="font-bold text-xs text-[#1E1B4B] block">Soundscape</span>
+                      <span className="text-[10px] text-[#5C5B7A] block">Audio cues &amp; chimes</span>
                     </div>
                   </div>
                   <button
@@ -404,92 +295,67 @@ export const Header: React.FC<HeaderProps> = ({
                       const targetVal = !soundEnabled;
                       setSoundEnabled(targetVal);
                       localStorage.setItem('cogfit_sound_enabled', String(targetVal));
+                      setIsFilterOpen(false);
                     }}
-                    className={`px-3 py-1.5 rounded-lg text-[10px] font-extrabold transition-all border cursor-pointer uppercase ${
+                    className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
                       soundEnabled
-                        ? 'bg-emerald-600 hover:bg-emerald-500 border-emerald-500 text-white shadow'
-                        : 'bg-slate-800 border-slate-700 text-slate-400 hover:text-white'
+                        ? 'bg-[#D1FAE5] text-[#065F46]'
+                        : 'bg-[#E8E8F0] text-[#5C5B7A]'
                     }`}
                   >
-                    {soundEnabled ? 'ON 🔊' : 'OFF 🔇'}
+                    {soundEnabled ? 'On' : 'Off'}
                   </button>
                 </div>
+
+                {/* Optional Challenge Shortcut */}
+                {onOpenChallenge && (
+                  <button
+                    onClick={() => {
+                      triggerHaptic('tap');
+                      setIsFilterOpen(false);
+                      onOpenChallenge();
+                    }}
+                    className="w-full py-2.5 px-3 rounded-xl bg-[#F97360] hover:bg-[#EA614E] text-white font-bold text-xs transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-sm"
+                  >
+                    <Zap className="w-3.5 h-3.5 fill-white" />
+                    <span>Open Cognitive Challenge</span>
+                    {neuroCurrency !== undefined && (
+                      <span className="bg-white/20 px-1.5 py-0.5 rounded-md text-[10px] tabular-nums">
+                        {neuroCurrency}
+                      </span>
+                    )}
+                  </button>
+                )}
               </div>
             )}
           </div>
 
-          {/* Age Cohort Switcher Pill */}
-          <div className="relative">
-            <button
-              onClick={() => {
-                triggerHaptic('tap');
-                setIsAgePickerOpen(!isAgePickerOpen);
-                setIsSettingsOpen(false);
-                setIsGameMenuOpen(false);
-              }}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-950 hover:bg-slate-800 border border-slate-800 rounded-xl text-xs font-bold transition-all text-white cursor-pointer shadow"
-              title={`Active Cohort: ${currentBracketConfig.name}`}
-            >
-              <span className="text-xs">{currentBracketConfig.primaryColor ? '👶' : '👤'}</span>
-              <span className="hidden md:inline text-[11px]">{currentBracketConfig.name}</span>
-              <ChevronDown className="w-3 h-3 text-slate-400" />
-            </button>
-
-            {isAgePickerOpen && (
-              <div className="absolute right-0 mt-2 w-56 bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl p-2 z-50 space-y-1 text-xs text-white animate-in slide-in-from-top-2 duration-150">
-                <div className="px-3 py-1.5 text-[10px] font-mono text-slate-400 font-bold uppercase border-b border-slate-800">
-                  Select Age Cohort
-                </div>
-                {(Object.keys(AGE_BRACKETS) as AgeBracketKey[]).map((key) => {
-                  const cfg = AGE_BRACKETS[key];
-                  const isSelected = activeAgeBracket === key;
-                  return (
-                    <button
-                      key={key}
-                      onClick={() => {
-                        triggerHaptic('selection');
-                        setActiveAgeBracket(key);
-                        setIsAgePickerOpen(false);
-                      }}
-                      className={`w-full text-left px-3 py-2 rounded-xl flex items-center justify-between transition-all cursor-pointer ${
-                        isSelected ? 'bg-blue-600 text-white font-bold' : 'text-slate-300 hover:bg-slate-800'
-                      }`}
-                    >
-                      <span className="font-bold">{cfg.name}</span>
-                      <span className="text-[10px] font-mono opacity-80">{cfg.ageBracketKey}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          {/* USER PROFILE PICTURE (Replaces static initials icon, allows upload & multi-user switch) */}
+          {/* Profile Avatar Trigger */}
           <button
             onClick={() => {
               triggerHaptic('tap');
+              setIsFilterOpen(false);
               onOpenMultiUserModal();
             }}
-            className="flex items-center gap-2 p-1 bg-slate-950 hover:bg-slate-800 border border-slate-800 rounded-xl cursor-pointer hover:border-indigo-500/50 transition-all shadow shrink-0"
-            title="User Profile Photo & Switch Accounts"
+            className="flex items-center gap-2 p-1 bg-[#FAF9F5] hover:bg-[#EFEBFF] border border-[#E8E8F0] rounded-xl cursor-pointer transition-colors shrink-0"
+            title="Switch profile or update photo"
           >
-            {/* Display actual uploaded profile picture */}
-            <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg overflow-hidden border border-indigo-400/40 bg-slate-900 shrink-0 flex items-center justify-center">
+            <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg overflow-hidden bg-[#EFEBFF] shrink-0 flex items-center justify-center">
               {activeProfilePhoto ? (
                 <img
                   src={activeProfilePhoto}
                   alt={activeProfileName}
                   className="w-full h-full object-cover"
+                  referrerPolicy="no-referrer"
                 />
               ) : (
-                <User className="w-4 h-4 text-slate-300" />
+                <User className="w-4 h-4 text-[#635BFF]" />
               )}
             </div>
-            <span className="text-[11px] font-bold text-white hidden lg:inline max-w-[80px] truncate pr-1">
+            <span className="text-xs font-bold text-[#1E1B4B] hidden lg:inline max-w-[90px] truncate pr-1.5">
               {activeProfileName}
             </span>
           </button>
-
         </div>
       </div>
     </header>

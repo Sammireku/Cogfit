@@ -17,7 +17,6 @@ export const BpiHeatmap: React.FC<BpiHeatmapProps> = ({ bpi }) => {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [hoveredDay, setHoveredDay] = useState<HeatmapDay | null>(null);
 
-  // Generate 30 days of data ending today
   const generatePast30Days = (): HeatmapDay[] => {
     const days: HeatmapDay[] = [];
     const today = new Date();
@@ -26,13 +25,10 @@ export const BpiHeatmap: React.FC<BpiHeatmapProps> = ({ bpi }) => {
       const d = new Date();
       d.setDate(today.getDate() - i);
 
-      // Create a beautiful, organic cognitive flow pattern
-      // Standard sinewave variation representing typical cognitive fatigue and peaks, anchored by the current BPI score
       const baseVal = bpi > 100 ? bpi : 650;
       const wave = Math.sin(d.getDate() * 0.5) * 50 + Math.cos(d.getDay() * 0.8) * 35;
-      
-      // Random resting/no-training days (e.g. 20% of days)
-      const isRestDay = (d.getDate() % 7 === 1) || (d.getDate() % 11 === 0);
+
+      const isRestDay = d.getDate() % 7 === 1 || d.getDate() % 11 === 0;
       const score = isRestDay ? 0 : Math.round(Math.max(400, Math.min(1000, baseVal + wave)));
       const activityCount = isRestDay ? 0 : Math.floor(2 + (d.getDate() % 5));
 
@@ -49,15 +45,11 @@ export const BpiHeatmap: React.FC<BpiHeatmapProps> = ({ bpi }) => {
   useEffect(() => {
     if (!svgRef.current) return;
 
-    // Clear previous drawing
     const container = d3.select(svgRef.current);
     container.selectAll('*').remove();
 
     const data = generatePast30Days();
-
-    // Map the 30 days into a 7-column grid representing day of week (0 = Sun, ..., 6 = Sat)
-    // To fit a compact sidebar overlay perfectly, we define widths
-    const margin = { top: 10, right: 10, bottom: 10, left: 25 };
+    const margin = { top: 10, right: 10, bottom: 10, left: 26 };
     const width = 310 - margin.left - margin.right;
     const height = 150 - margin.top - margin.bottom;
 
@@ -67,14 +59,10 @@ export const BpiHeatmap: React.FC<BpiHeatmapProps> = ({ bpi }) => {
       .append('g')
       .attr('transform', `translate(${margin.left},${margin.top})`);
 
-    // Grid details
     const cellSize = 14;
     const cellGap = 4;
-
-    // 7 rows (Days of week Sun-Sat) by 5 columns (weeks)
     const dayLabels = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 
-    // Draw day of week labels on left
     svg
       .selectAll('.day-label')
       .data(dayLabels)
@@ -84,38 +72,32 @@ export const BpiHeatmap: React.FC<BpiHeatmapProps> = ({ bpi }) => {
       .attr('x', -8)
       .attr('y', (d, i) => i * (cellSize + cellGap) + cellSize / 2 + 3)
       .attr('text-anchor', 'end')
-      .style('font-size', '8px')
-      .style('font-family', 'monospace')
-      .style('fill', '#94a3b8')
-      .style('font-weight', 'bold')
-      .text((d, i) => (i % 2 === 1 ? d : '')); // Only label Mo, We, Fr for cleaner aesthetic
+      .style('font-size', '9px')
+      .style('fill', '#7C7B99')
+      .style('font-weight', '700')
+      .text((d, i) => (i % 2 === 1 ? d : ''));
 
-    // Define color scale for BPI ranges
-    // Slate-900 baseline to energetic emerald/cyan tones for peak cognitive BPI scores
     const colorScale = d3
       .scaleThreshold<number, string>()
       .domain([1, 500, 650, 750, 850])
       .range([
-        '#0f172a', // 0 score (rest day)
-        '#1e293b', // < 500 (low focus/fatigued)
-        '#1e3a8a', // 500-650 (steady practitioner)
-        '#3b82f6', // 650-750 (strategist peak)
-        '#8b5cf6', // 750-850 (master)
-        '#10b981', // > 850 (grandmaster)
+        '#F1F0F7',
+        '#EFEBFF',
+        '#C4B5FD',
+        '#818CF8',
+        '#635BFF',
+        '#10B981',
       ]);
 
-    // Calculate grid coordinates
     const getWeekIndex = (d: Date, firstDate: Date) => {
       const msDiff = d.getTime() - firstDate.getTime();
       const daysDiff = Math.floor(msDiff / (1000 * 60 * 60 * 24));
-      // Anchor columns by first date's day offset
       const startDayOffset = firstDate.getDay();
       return Math.floor((daysDiff + startDayOffset) / 7);
     };
 
     const firstDate = data[0].date;
 
-    // Draw cells
     svg
       .selectAll('.cell')
       .data(data)
@@ -126,38 +108,38 @@ export const BpiHeatmap: React.FC<BpiHeatmapProps> = ({ bpi }) => {
       .attr('height', cellSize)
       .attr('x', (d) => getWeekIndex(d.date, firstDate) * (cellSize + cellGap))
       .attr('y', (d) => d.date.getDay() * (cellSize + cellGap))
-      .attr('rx', 3)
-      .attr('ry', 3)
+      .attr('rx', 4)
+      .attr('ry', 4)
       .style('fill', (d) => colorScale(d.score))
-      .style('stroke', '#1e293b')
+      .style('stroke', '#FFFFFF')
       .style('stroke-width', '1px')
       .style('cursor', 'pointer')
       .on('mouseover', (event: MouseEvent, d) => {
         d3.select(event.currentTarget as SVGRectElement)
-          .style('stroke', '#f59e0b')
-          .style('stroke-width', '1.5px');
+          .style('stroke', '#F97360')
+          .style('stroke-width', '2px');
         setHoveredDay(d);
       })
       .on('mouseleave', (event: MouseEvent) => {
         d3.select(event.currentTarget as SVGRectElement)
-          .style('stroke', '#1e293b')
+          .style('stroke', '#FFFFFF')
           .style('stroke-width', '1px');
         setHoveredDay(null);
       });
   }, [bpi]);
 
   return (
-    <div className="bg-slate-950 p-4 rounded-2xl border border-slate-800 space-y-3 shadow-inner">
-      <div className="flex items-center justify-between border-b border-slate-900 pb-2">
-        <div className="flex items-center gap-1.5">
-          <Calendar className="w-4 h-4 text-indigo-400" />
-          <span className="text-[10px] font-mono text-slate-400 uppercase font-bold tracking-wider">
-            30-Day Cognitive Heatmap
+    <div className="bg-white p-5 rounded-3xl border border-[#E8E8F0] space-y-3 shadow-sm">
+      <div className="flex items-center justify-between border-b border-[#E8E8F0] pb-2.5">
+        <div className="flex items-center gap-2">
+          <Calendar className="w-4 h-4 text-[#635BFF]" />
+          <span className="text-xs text-[#1E1B4B] uppercase font-extrabold tracking-wider">
+            30-Day Activity Heatmap
           </span>
         </div>
         <span
-          className="cursor-pointer text-slate-500 hover:text-slate-300 flex items-center"
-          title="Each block represents a calendar day of cognitive performance. Muted squares are resting days; brighter colors indicate peak BPI achievement!"
+          className="cursor-pointer text-[#7C7B99] hover:text-[#1E1B4B] flex items-center"
+          title="Each square represents one day of training. Brighter violet and emerald squares indicate higher BPI."
         >
           <HelpCircle className="w-3.5 h-3.5" />
         </span>
@@ -166,39 +148,39 @@ export const BpiHeatmap: React.FC<BpiHeatmapProps> = ({ bpi }) => {
       <div className="flex flex-col items-center justify-center">
         <svg ref={svgRef} className="mx-auto select-none" />
 
-        {/* Dynamic Tooltip Info Display Bar */}
-        <div className="w-full h-8 flex items-center justify-center mt-2 border-t border-slate-900 pt-2 text-[10px] font-mono">
+        <div className="w-full h-8 flex items-center justify-center mt-2 border-t border-[#E8E8F0] pt-2 text-xs tabular-nums">
           {hoveredDay ? (
-            <div className="flex items-center gap-3 text-slate-300">
-              <span className="font-bold text-slate-400">{hoveredDay.dateStr}:</span>
+            <div className="flex items-center gap-2.5 text-[#1E1B4B]">
+              <span className="font-bold text-[#5C5B7A]">{hoveredDay.dateStr}:</span>
               {hoveredDay.score > 0 ? (
                 <>
-                  <span className="text-emerald-400 font-bold">BPI {hoveredDay.score} pts</span>
-                  <span className="text-slate-500">·</span>
-                  <span className="text-indigo-400">{hoveredDay.activityCount} trials</span>
+                  <span className="text-[#059669] font-extrabold">BPI {hoveredDay.score}</span>
+                  <span className="text-[#CBD5E1]">·</span>
+                  <span className="text-[#635BFF] font-bold">{hoveredDay.activityCount} trials</span>
                 </>
               ) : (
-                <span className="text-slate-500 italic">Rest / Recovery Day</span>
+                <span className="text-[#7C7B99] italic">Rest Day</span>
               )}
             </div>
           ) : (
-            <span className="text-slate-500 italic">Hover blocks to inspect daily cognitive status</span>
+            <span className="text-[#7C7B99] text-[11px]">
+              Hover squares to inspect daily scores
+            </span>
           )}
         </div>
       </div>
 
-      {/* Mini Color Legend */}
-      <div className="flex items-center justify-between text-[9px] font-mono text-slate-500 pt-1.5 border-t border-slate-900/50">
-        <span>Muted / Rest</span>
+      <div className="flex items-center justify-between text-[10px] font-bold text-[#7C7B99] pt-1 border-t border-[#F1F0F7]">
+        <span>Rest</span>
         <div className="flex items-center gap-1">
-          <div className="w-2.5 h-2.5 bg-[#0f172a] rounded-sm" />
-          <div className="w-2.5 h-2.5 bg-[#1e293b] rounded-sm" />
-          <div className="w-2.5 h-2.5 bg-[#1e3a8a] rounded-sm" />
-          <div className="w-2.5 h-2.5 bg-[#3b82f6] rounded-sm" />
-          <div className="w-2.5 h-2.5 bg-[#8b5cf6] rounded-sm" />
-          <div className="w-2.5 h-2.5 bg-[#10b981] rounded-sm" />
+          <div className="w-3 h-3 bg-[#F1F0F7] rounded-sm" />
+          <div className="w-3 h-3 bg-[#EFEBFF] rounded-sm" />
+          <div className="w-3 h-3 bg-[#C4B5FD] rounded-sm" />
+          <div className="w-3 h-3 bg-[#818CF8] rounded-sm" />
+          <div className="w-3 h-3 bg-[#635BFF] rounded-sm" />
+          <div className="w-3 h-3 bg-[#10B981] rounded-sm" />
         </div>
-        <span>Peak Performance</span>
+        <span>Peak BPI</span>
       </div>
     </div>
   );

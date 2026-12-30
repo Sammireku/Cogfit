@@ -120,62 +120,55 @@ export const CognitiveWarmupModal: React.FC<CognitiveWarmupModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-950/85 backdrop-blur-md animate-in fade-in duration-200">
-      <div
-        className={`w-full max-w-lg rounded-3xl border p-5 sm:p-6 shadow-2xl relative overflow-hidden transition-all ${
-          theme === 'highcontrast'
-            ? 'bg-black border-4 border-yellow-400 text-white'
-            : theme === 'playful'
-            ? 'bg-gradient-to-br from-indigo-50 via-white to-pink-50 border-2 border-indigo-200 text-slate-800'
-            : 'bg-slate-900 border-slate-800 text-white'
-        }`}
-      >
-        {/* Glow Element */}
-        <div className="absolute top-0 right-0 w-64 h-64 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-[#1E1B4B]/55 backdrop-blur-sm">
+      <div className="w-full max-w-lg rounded-3xl border border-[#E8E8F0] bg-white p-5 sm:p-6 shadow-2xl shadow-[#1E1B4B]/20 relative overflow-hidden text-[#1E1B4B]">
+        {/* Soft Accent Glow */}
+        <div className="absolute -top-10 -right-10 w-48 h-48 bg-[#635BFF]/10 rounded-full blur-3xl pointer-events-none" />
 
         {/* INTRO STAGE */}
         {stage === 'intro' && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-850 pb-3">
-              <div className="flex items-center gap-2.5">
-                <span className="p-2 rounded-xl bg-indigo-500/15 text-indigo-400 border border-indigo-500/30">
-                  <Activity className="w-5 h-5 animate-pulse" />
+          <div className="space-y-4 relative z-10">
+            <div className="flex items-center justify-between border-b border-[#E8E8F0] pb-3.5">
+              <div className="flex items-center gap-3">
+                <span className="p-2.5 rounded-xl bg-[#EFEBFF] text-[#635BFF]">
+                  <Activity className="w-5 h-5" />
                 </span>
                 <div>
-                  <span className="text-[10px] font-mono uppercase tracking-widest text-indigo-400 block font-bold">
-                    Oculomotor Optokinetic Priming
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#635BFF] block">
+                    Visual Focus Priming
                   </span>
-                  <h3 className="text-lg font-black text-white">2-Minute Cognitive Warmup</h3>
+                  <h3 className="text-lg font-extrabold text-[#1E1B4B]">2-Minute Cognitive Warmup</h3>
                 </div>
               </div>
               <button
                 onClick={onClose}
-                className="p-1.5 rounded-lg bg-slate-800 text-slate-400 hover:text-white cursor-pointer"
+                className="p-2 rounded-xl bg-[#FAF9F5] text-[#5C5B7A] hover:text-[#1E1B4B] hover:bg-[#EFEBFF] transition-colors cursor-pointer"
+                aria-label="Close warmup"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <p className="text-xs text-slate-300 leading-relaxed">
-              Before jumping into Today's sequential challenges, do this brief <strong>visual-motor tracking task</strong>. 
-              This primes your prefrontal neural networks, increases visual saccade response speeds, and boosts Acetylcholine for maximum task precision.
+            <p className="text-xs sm:text-sm text-[#5C5B7A] leading-relaxed">
+              Before starting today&rsquo;s circuit, complete this quick <strong className="text-[#1E1B4B]">visual-motor tap warmup</strong>.
+              It wakes up eye-tracking speed and primes your prefrontal focus pathways.
             </p>
 
-            <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-850 space-y-1.5 text-xs text-slate-300">
-              <span className="font-bold text-indigo-300 flex items-center gap-1.5 font-mono text-[10px] uppercase">
-                <Zap className="w-3.5 h-3.5 text-amber-400" />
-                <span>How to warm up:</span>
+            <div className="p-3.5 rounded-2xl bg-[#FAF9F5] border border-[#E8E8F0] space-y-1 text-xs text-[#5C5B7A]">
+              <span className="font-extrabold text-[#1E1B4B] flex items-center gap-1.5 text-[11px] uppercase tracking-wide">
+                <Zap className="w-3.5 h-3.5 text-[#F97360]" />
+                <span>How to warm up</span>
               </span>
               <p>
-                A glowing green node will flash at random coordinates. Tap it as fast as possible! Keep tapping the moving nodes to finish.
+                Tap each glowing node as quickly as it appears. Finish 10 quick targets to unlock your active stage.
               </p>
             </div>
 
             <button
               onClick={handleStartWarmup}
-              className="w-full py-3 bg-gradient-to-r from-indigo-500 to-cyan-600 hover:from-indigo-400 hover:to-cyan-500 text-white font-black text-xs uppercase tracking-wider rounded-xl transition-all shadow-md flex items-center justify-center gap-1.5 cursor-pointer transform active:scale-95"
+              className="w-full py-3 bg-[#635BFF] hover:bg-[#5249F5] text-white font-extrabold text-xs sm:text-sm rounded-xl transition-colors shadow-md shadow-[#635BFF]/20 flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.99]"
             >
-              <span>Begin Saccadic Warmup</span>
+              <span>Begin Warmup</span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>
@@ -183,19 +176,21 @@ export const CognitiveWarmupModal: React.FC<CognitiveWarmupModalProps> = ({
 
         {/* ACTIVE STAGE */}
         {stage === 'active' && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between text-xs font-mono text-slate-400 pb-2 border-b border-slate-850">
-              <span>Warmup Progress: <strong className="text-indigo-400">{nodeIndex} / 10</strong></span>
-              <span className="flex items-center gap-1.5 text-amber-400">
-                <Timer className="w-3.5 h-3.5 text-amber-400 animate-pulse" />
-                <span>Timer: {countdownSeconds}s</span>
+          <div className="space-y-4 relative z-10">
+            <div className="flex items-center justify-between text-xs font-bold text-[#5C5B7A] pb-2.5 border-b border-[#E8E8F0]">
+              <span className="tabular-nums">
+                Progress: <strong className="text-[#635BFF]">{nodeIndex} / 10</strong>
+              </span>
+              <span className="flex items-center gap-1.5 text-[#9A3412] bg-[#FFF2F0] px-2.5 py-1 rounded-lg tabular-nums">
+                <Timer className="w-3.5 h-3.5 text-[#F97360]" />
+                <span>{countdownSeconds}s</span>
               </span>
             </div>
 
-            {/* Tracking Stage (Min 300px tap frame) */}
+            {/* Tracking Stage */}
             <div
               onClick={handleStageMiss}
-              className="relative w-full h-72 bg-slate-950 rounded-2xl border border-slate-800 cursor-crosshair overflow-hidden shadow-inner flex items-center justify-center"
+              className="relative w-full h-72 bg-[#FAF9F5] rounded-2xl border-2 border-[#E8E8F0] cursor-crosshair overflow-hidden shadow-inner flex items-center justify-center"
             >
               {/* Target Node */}
               <button
@@ -208,49 +203,51 @@ export const CognitiveWarmupModal: React.FC<CognitiveWarmupModalProps> = ({
                   height: `${currentNode.size}px`,
                   transform: 'translate(-50%, -50%)',
                 }}
-                className="absolute rounded-full bg-gradient-to-r from-emerald-400 to-green-500 hover:from-emerald-300 hover:to-green-400 shadow-[0_0_24px_rgba(16,185,129,0.7)] animate-in zoom-in-75 duration-100 flex items-center justify-center cursor-pointer border-2 border-white select-none active:scale-90"
+                className="absolute rounded-full bg-[#10B981] hover:bg-[#059669] shadow-lg shadow-[#10B981]/35 flex items-center justify-center cursor-pointer border-2 border-white select-none active:scale-90 transition-transform"
                 aria-label="Tap sensory node"
               >
                 <div className="w-2.5 h-2.5 rounded-full bg-white animate-ping" />
               </button>
 
-              {/* Grid guide watermark */}
-              <div className="absolute inset-0 bg-[radial-gradient(#ffffff0a_1px,transparent_1px)] [background-size:24px_24px] pointer-events-none" />
+              {/* Soft Dot Grid */}
+              <div className="absolute inset-0 bg-[radial-gradient(#1E1B4B12_1px,transparent_1px)] [background-size:24px_24px] pointer-events-none" />
 
-              <span className="absolute bottom-2 left-2 text-[9px] font-mono text-slate-500 uppercase tracking-widest">
-                Optokinetic pursuit grid
+              <span className="absolute bottom-2.5 left-3 text-[10px] font-bold text-[#7C7B99] uppercase tracking-wider">
+                Optokinetic Pursuit Grid
               </span>
             </div>
 
-            <p className="text-[10px] font-mono text-slate-400 text-center italic">
-              Tap the glowing node instantly. Tap errors: <span className="text-rose-400">{misses}</span>
+            <p className="text-[11px] font-semibold text-[#5C5B7A] text-center tabular-nums">
+              Tap each node fast · Misses: <span className="text-[#E11D48] font-bold">{misses}</span>
             </p>
           </div>
         )}
 
         {/* COMPLETE STAGE */}
         {stage === 'complete' && (
-          <div className="space-y-4 text-center">
-            <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 inline-block">
-              <Award className="w-8 h-8 animate-bounce" />
+          <div className="space-y-4 text-center relative z-10">
+            <div className="p-3.5 rounded-2xl bg-[#D1FAE5] text-[#059669] inline-flex">
+              <Award className="w-8 h-8" />
             </div>
 
             <div className="space-y-1">
-              <h3 className="text-lg font-black text-white">Visual-Motor Pathways Primed! 🧠</h3>
-              <p className="text-xs text-slate-300 max-w-sm mx-auto">
-                Excellent visual saccades! Your oculomotor reflexes are awake, and task response speed is pre-calibrated.
+              <h3 className="text-lg font-extrabold text-[#1E1B4B]">Focus Pathways Primed</h3>
+              <p className="text-xs sm:text-sm text-[#5C5B7A] max-w-sm mx-auto">
+                Great eye-hand speed. Your attention networks are warmed up and ready for today&rsquo;s stage.
               </p>
             </div>
 
             {/* Micro Stats Card */}
-            <div className="grid grid-cols-2 gap-2 max-w-xs mx-auto text-left font-mono text-xs pt-1.5">
-              <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
-                <span className="text-[10px] text-slate-400 block uppercase">Response Velocity</span>
-                <strong className="text-emerald-400">{avgLatency} ms</strong>
+            <div className="grid grid-cols-2 gap-2.5 max-w-xs mx-auto text-left text-xs pt-1">
+              <div className="p-3 rounded-2xl bg-[#FAF9F5] border border-[#E8E8F0]">
+                <span className="text-[10px] font-bold text-[#7C7B99] block uppercase">Response Speed</span>
+                <strong className="text-base font-extrabold text-[#059669] tabular-nums">{avgLatency} ms</strong>
               </div>
-              <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
-                <span className="text-[10px] text-slate-400 block uppercase">Tracking Precision</span>
-                <strong className="text-cyan-400">{Math.max(40, Math.round((10 / (10 + misses)) * 100))}%</strong>
+              <div className="p-3 rounded-2xl bg-[#FAF9F5] border border-[#E8E8F0]">
+                <span className="text-[10px] font-bold text-[#7C7B99] block uppercase">Precision</span>
+                <strong className="text-base font-extrabold text-[#635BFF] tabular-nums">
+                  {Math.max(40, Math.round((10 / (10 + misses)) * 100))}%
+                </strong>
               </div>
             </div>
 
@@ -259,10 +256,10 @@ export const CognitiveWarmupModal: React.FC<CognitiveWarmupModalProps> = ({
                 triggerHaptic('correct');
                 onCompleteWarmup();
               }}
-              className="w-full py-3 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 font-black text-xs uppercase tracking-wider rounded-xl transition-all shadow-lg flex items-center justify-center gap-1.5 cursor-pointer"
+              className="w-full py-3 bg-[#1E1B4B] hover:bg-[#635BFF] text-white font-extrabold text-xs sm:text-sm rounded-xl transition-colors shadow-md flex items-center justify-center gap-1.5 cursor-pointer"
             >
-              <Sparkles className="w-4 h-4 text-slate-900 animate-pulse" />
-              <span>Unlock Sequential Tasks</span>
+              <Sparkles className="w-4 h-4 text-[#FDE68A]" />
+              <span>Start Active Stage</span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>

@@ -30,6 +30,8 @@ export interface UserProfileAccount {
   unlockedBadges?: string[]; // IDs of unlocked milestone badges
   claimedBadgeRewards?: string[]; // IDs of claimed badge rewards
   gameLevelProgress?: Record<string, { currentLevel: number; maxUnlockedLevel: number; totalStars: number }>;
+  questProgress?: Record<string, { stars: number; bestScore: number; cleared: boolean; clearedAt: number }>;
+  claimedZoneRewards?: number[];
   iqAssessment?: {
     score: number;
     bpi: number;

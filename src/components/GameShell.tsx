@@ -7,11 +7,7 @@ import {
   Info,
   Zap,
   Flame,
-  Clock,
   RotateCcw,
-  Sparkles,
-  Layers,
-  ChevronRight
 } from 'lucide-react';
 import { triggerHaptic } from '../utils/haptics';
 
@@ -56,7 +52,7 @@ export const GameShell: React.FC<GameShellProps> = ({
 }) => {
   const [isPaused, setIsPaused] = useState<boolean>(false);
 
-  // Keyboard shortcut for pausing (Space or Escape)
+  // Keyboard shortcut for pausing (Escape)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.code === 'Escape') {
@@ -75,30 +71,40 @@ export const GameShell: React.FC<GameShellProps> = ({
       ? Math.max(0, Math.min(100, (currentTrial / totalTrials) * 100))
       : null;
 
+  const isHighContrast = theme === 'highcontrast';
+
   return (
     <div
-      className={`w-full max-w-4xl mx-auto rounded-3xl border transition-all overflow-hidden relative shadow-2xl ${
-        theme === 'highcontrast'
-          ? 'bg-black border-4 border-yellow-400 text-white shadow-none'
+      className={`w-full max-w-4xl mx-auto rounded-3xl transition-all overflow-hidden relative ${
+        isHighContrast
+          ? 'bg-white border-2 border-[#065F46] text-[#1E1B4B] shadow-none'
           : theme === 'playful'
-          ? 'bg-white border-2 border-sky-200 text-slate-800 shadow-sky-100/50'
-          : 'bg-slate-900/90 border-slate-800 text-white backdrop-blur-xl'
+          ? 'bg-white border border-[#FDE68A] text-[#1E1B4B] shadow-md shadow-amber-100/50'
+          : 'bg-white border border-[#E8E8F0] text-[#1E1B4B] shadow-md shadow-indigo-950/5'
       }`}
     >
-      {/* Top Standardized Header HUD */}
-      <div className="p-3.5 sm:p-4 border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-2.5 bg-slate-950/60">
-        {/* Left: Title, Domain, Why This Game */}
-        <div className="flex items-center gap-2.5">
-          <div>
-            <div className="flex items-center gap-2">
-              <h3 className="text-base sm:text-lg font-black tracking-tight text-white flex items-center gap-1.5">
-                <span>{gameTitle}</span>
-              </h3>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-cyan-500/10 text-cyan-400 border border-cyan-500/30 font-bold hidden sm:inline-block">
-                {domain}
-              </span>
-            </div>
-          </div>
+      {/* Top Standardized Minimal Header HUD */}
+      <div
+        className={`px-4 py-3 sm:px-5 border-b flex flex-wrap items-center justify-between gap-2.5 ${
+          isHighContrast
+            ? 'bg-[#D1FAE5]/40 border-[#065F46]/30'
+            : 'bg-[#FAF9F5]/80 border-[#E8E8F0]'
+        }`}
+      >
+        {/* Left: Uppercase Title, Domain, Why This Game */}
+        <div className="flex items-center gap-2.5 min-w-0">
+          <h3 className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-[#1E1B4B] truncate">
+            {gameTitle}
+          </h3>
+          <span
+            className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full whitespace-nowrap hidden sm:inline-block ${
+              isHighContrast
+                ? 'bg-[#D1FAE5] text-[#065F46]'
+                : 'bg-[#EFEBFF] text-[#4C1D95]'
+            }`}
+          >
+            {domain}
+          </span>
 
           {onOpenWhyThisGame && (
             <button
@@ -106,8 +112,8 @@ export const GameShell: React.FC<GameShellProps> = ({
                 triggerHaptic('tap');
                 onOpenWhyThisGame(gameId);
               }}
-              className="px-2.5 py-1.5 min-h-[44px] rounded-xl bg-slate-900 hover:bg-slate-850 border border-slate-700 text-cyan-300 hover:text-white text-xs font-mono font-bold transition-all flex items-center gap-1.5 cursor-pointer"
-              title="View clinical neuroscience basis and real-world transfer"
+              className="px-2.5 py-1.5 min-h-[38px] rounded-xl bg-[#EFEBFF] hover:bg-[#E2DBFF] text-[#4C1D95] text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              title="View neuroscience basis and real-world transfer"
               aria-label="Why this game explanation"
             >
               <Info className="w-3.5 h-3.5" />
@@ -117,105 +123,112 @@ export const GameShell: React.FC<GameShellProps> = ({
         </div>
 
         {/* Right: Metrics & Controls */}
-        <div className="flex items-center gap-2 sm:gap-3 ml-auto">
+        <div className="flex items-center gap-2 ml-auto">
           {/* Streak Indicator */}
           {streak > 0 && (
-            <div className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-mono font-bold animate-pulse">
-              <Flame className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
+            <div className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-[#FEF3C7] text-[#92400E] text-xs font-extrabold tabular-nums whitespace-nowrap">
+              <Flame className="w-3.5 h-3.5 text-[#D97706] fill-[#F59E0B]" />
               <span>{streak}x</span>
             </div>
           )}
 
-          {/* Tier Badge */}
-          <div className="px-2.5 py-1 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 text-xs font-mono">
-            <span className="text-[10px] text-slate-500 uppercase mr-1">Tier</span>
-            <strong className="text-cyan-400">{tier}</strong>
+          {/* Tier Readout */}
+          <div className="px-2.5 py-1 rounded-xl bg-white border border-[#E8E8F0] text-xs font-bold tabular-nums whitespace-nowrap">
+            <span className="text-[10px] text-[#64748B] uppercase mr-1">Tier</span>
+            <strong className="text-[#635BFF]">{tier}</strong>
           </div>
 
-          {/* Trial / Score Counter */}
+          {/* Trial Counter */}
           {currentTrial !== undefined && totalTrials !== undefined && (
-            <div className="px-2.5 py-1 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 text-xs font-mono">
-              <span className="text-slate-400">
-                {currentTrial} / {totalTrials}
-              </span>
+            <div className="px-2.5 py-1 rounded-xl bg-white border border-[#E8E8F0] text-[#1E1B4B] text-xs font-bold tabular-nums whitespace-nowrap">
+              {currentTrial} / {totalTrials}
             </div>
           )}
 
+          {/* Score Counter */}
           {score !== undefined && (
-            <div className="px-2.5 py-1 rounded-xl bg-slate-900 border border-slate-800 text-emerald-400 text-xs font-mono font-bold">
-              <span>{score} pts</span>
+            <div className="px-2.5 py-1 rounded-xl bg-[#D1FAE5]/70 text-[#065F46] text-xs font-extrabold tabular-nums whitespace-nowrap">
+              {score} pts
             </div>
           )}
 
-          {/* Sound Mute Toggle Button (min 44px touch target) */}
+          {/* Sound Mute Toggle Button */}
           {onToggleSound && (
             <button
               onClick={() => {
                 triggerHaptic('tap');
                 onToggleSound();
               }}
-              className="p-2.5 min-h-[44px] min-w-[44px] rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-white transition-all flex items-center justify-center cursor-pointer"
+              className="p-2 min-h-[40px] min-w-[40px] rounded-xl bg-white hover:bg-[#FAF9F5] border border-[#E8E8F0] text-[#1E1B4B] transition-all flex items-center justify-center cursor-pointer"
               title={soundEnabled ? 'Mute Game Audio' : 'Enable Game Audio'}
               aria-label={soundEnabled ? 'Mute Game Audio' : 'Enable Game Audio'}
             >
               {soundEnabled ? (
-                <Volume2 className="w-4 h-4 text-emerald-400" />
+                <Volume2 className="w-4 h-4 text-[#059669]" />
               ) : (
-                <VolumeX className="w-4 h-4 text-slate-500" />
+                <VolumeX className="w-4 h-4 text-[#94A3B8]" />
               )}
             </button>
           )}
 
-          {/* Pause / Resume Button (min 44px touch target) */}
+          {/* Pause / Resume Button */}
           <button
             onClick={() => {
               triggerHaptic('tap');
               setIsPaused((p) => !p);
             }}
-            className="p-2.5 min-h-[44px] min-w-[44px] rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-white transition-all flex items-center justify-center cursor-pointer"
+            className="p-2 min-h-[40px] min-w-[40px] rounded-xl bg-white hover:bg-[#FAF9F5] border border-[#E8E8F0] text-[#1E1B4B] transition-all flex items-center justify-center cursor-pointer"
             title={isPaused ? 'Resume Game' : 'Pause Game'}
             aria-label={isPaused ? 'Resume Game' : 'Pause Game'}
           >
-            {isPaused ? <Play className="w-4 h-4 text-emerald-400" /> : <Pause className="w-4 h-4" />}
+            {isPaused ? (
+              <Play className="w-4 h-4 text-[#635BFF]" />
+            ) : (
+              <Pause className="w-4 h-4 text-[#475569]" />
+            )}
           </button>
         </div>
       </div>
 
       {/* Progress / Timer Bar */}
       {progressPct !== null && (
-        <div className="w-full bg-slate-950 h-1.5 overflow-hidden">
+        <div className="w-full bg-[#F1F0F7] h-1.5 overflow-hidden">
           <div
-            className="h-full bg-gradient-to-r from-cyan-500 to-blue-500 transition-all duration-300"
+            className={`h-full transition-all duration-300 ${
+              isHighContrast
+                ? 'bg-[#065F46]'
+                : 'bg-gradient-to-r from-[#635BFF] to-[#F97360]'
+            }`}
             style={{ width: `${progressPct}%` }}
           />
         </div>
       )}
 
-      {/* Adaptive Difficulty Transparency Notification Pill */}
+      {/* Adaptive Difficulty Notification Bar */}
       {adaptiveReason && (
-        <div className="bg-gradient-to-r from-cyan-950/80 via-blue-950/80 to-indigo-950/80 border-b border-cyan-500/30 px-4 py-2 flex items-center justify-between text-xs text-cyan-200 animate-in slide-in-from-top-2 duration-200">
-          <div className="flex items-center gap-2">
-            <Zap className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-            <span className="font-mono font-bold">{adaptiveReason}</span>
+        <div className="bg-[#EFEBFF] border-b border-[#E8E8F0] px-4 py-2 flex items-center justify-between text-xs text-[#4C1D95] animate-in slide-in-from-top-2 duration-200">
+          <div className="flex items-center gap-2 min-w-0">
+            <Zap className="w-3.5 h-3.5 text-[#635BFF] shrink-0" />
+            <span className="font-bold truncate">{adaptiveReason}</span>
           </div>
-          <span className="text-[10px] font-mono text-cyan-400/80 uppercase">
-            Adaptive Psychometrics
+          <span className="text-[10px] font-bold text-[#635BFF] uppercase tracking-wider whitespace-nowrap ml-2">
+            Adaptive Flow
           </span>
         </div>
       )}
 
       {/* Main Interactive Child Simulator Stage */}
-      <div className="relative p-4 sm:p-6 min-h-[360px] flex flex-col justify-center items-center">
+      <div className="relative p-4 sm:p-6 min-h-[360px] flex flex-col justify-center items-center bg-white">
         {/* Paused Overlay */}
         {isPaused && (
-          <div className="absolute inset-0 z-40 bg-slate-950/90 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center space-y-4 animate-in fade-in duration-150">
-            <div className="p-3 rounded-2xl bg-cyan-500/15 text-cyan-400 border border-cyan-500/30">
+          <div className="absolute inset-0 z-40 bg-white/95 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center space-y-4 animate-in fade-in duration-150">
+            <div className="p-3.5 rounded-2xl bg-[#EFEBFF] text-[#635BFF]">
               <Pause className="w-8 h-8" />
             </div>
             <div className="space-y-1">
-              <h4 className="text-xl font-black text-white">Session Paused</h4>
-              <p className="text-xs text-slate-400 max-w-sm">
-                Take a deep breath. Your timer and trial performance are frozen.
+              <h4 className="text-xl font-extrabold text-[#1E1B4B]">Session Paused</h4>
+              <p className="text-xs text-[#64748B] max-w-sm">
+                Take a deep breath. Your timer and progress are safely frozen.
               </p>
             </div>
 
@@ -225,7 +238,7 @@ export const GameShell: React.FC<GameShellProps> = ({
                   triggerHaptic('correct');
                   setIsPaused(false);
                 }}
-                className="px-6 py-3 min-h-[44px] rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-black text-xs uppercase tracking-wider transition-all flex items-center gap-2 cursor-pointer shadow-lg active:scale-95"
+                className="px-6 py-3 min-h-[44px] rounded-xl bg-[#635BFF] hover:bg-[#5148E5] text-white font-bold text-xs uppercase tracking-wider transition-all flex items-center gap-2 cursor-pointer shadow-md active:scale-95"
               >
                 <Play className="w-4 h-4 fill-current" />
                 <span>Resume Game</span>
@@ -238,7 +251,7 @@ export const GameShell: React.FC<GameShellProps> = ({
                     setIsPaused(false);
                     onRestart();
                   }}
-                  className="px-4 py-3 min-h-[44px] rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-white text-xs font-mono font-bold transition-all flex items-center gap-1.5 cursor-pointer"
+                  className="px-4 py-3 min-h-[44px] rounded-xl bg-white hover:bg-[#FAF9F5] border border-[#E8E8F0] text-[#1E1B4B] text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>Restart</span>

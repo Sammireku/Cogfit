@@ -1,30 +1,26 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  Award, 
-  Zap, 
-  Activity, 
-  Brain, 
-  Target, 
-  Compass, 
-  ArrowRight, 
-  RefreshCw, 
-  Flame, 
-  UserPlus, 
-  HelpCircle,
-  Clock,
+import {
+  Zap,
+  Activity,
+  Brain,
+  Target,
+  Compass,
+  ArrowRight,
+  RefreshCw,
+  Flame,
   Sparkles,
-  Award as TrophyIcon
+  Award as TrophyIcon,
 } from 'lucide-react';
 import { triggerHaptic } from '../utils/haptics';
-import { CognitiveDomain, COHORT_NORMS } from '../cognitive_engine/cognitiveTaxonomy';
-import { 
-  UserCognitiveProfile, 
-  evaluateSessionAndMutateProfile, 
+import { CognitiveDomain } from '../cognitive_engine/cognitiveTaxonomy';
+import {
+  UserCognitiveProfile,
+  evaluateSessionAndMutateProfile,
   createInitialCognitiveProfile,
   loadCognitiveProfileFromCache,
   saveCognitiveProfileToCache,
   addSessionHistoryRecord,
-  SessionRecord
+  SessionRecord,
 } from '../store/cognitiveProfile';
 import { BrainRadarChart } from './BrainRadarChart';
 import { ParticleCanvas } from './ParticleCanvas';
@@ -51,30 +47,27 @@ export const IqSuiteDashboard: React.FC<IqSuiteDashboardProps> = ({
   onUpdateBpi,
   onOpenComprehensiveIqModal,
 }) => {
-  // Load or create cognitive profile
   const [profile, setProfile] = useState<UserCognitiveProfile>(() => {
     const cached = loadCognitiveProfileFromCache(activeProfileId);
     if (cached) return cached;
     return createInitialCognitiveProfile(activeProfileId, activeProfileName, activeAge);
   });
 
-  // Track the active gameplay
   const [activeTestDomain, setActiveTestDomain] = useState<CognitiveDomain | null>(null);
   const [streakCount, setStreakCount] = useState<number>(0);
   const [isTestRunning, setIsTestRunning] = useState<boolean>(false);
 
-  // Ghost battle duel state
   const [showGhostModal, setShowGhostModal] = useState<boolean>(false);
-  const [ghostMatchStatus, setGhostMatchStatus] = useState<'idle' | 'searching' | 'matched' | 'finished'>('idle');
+  const [ghostMatchStatus, setGhostMatchStatus] = useState<
+    'idle' | 'searching' | 'matched' | 'finished'
+  >('idle');
   const [opponentName, setOpponentName] = useState<string>('');
   const [opponentRank, setOpponentRank] = useState<number>(100);
 
-  // Daily Mind Gym Quest Progress (complete 3 games)
   const [dailyGymCompleted, setDailyGymCompleted] = useState<number>(() => {
     return parseInt(localStorage.getItem(`cogfit_daily_gym_${activeProfileId}`) || '0', 10);
   });
 
-  // Keep synced when profile changes
   useEffect(() => {
     const cached = loadCognitiveProfileFromCache(activeProfileId);
     if (cached) {
@@ -95,19 +88,16 @@ export const IqSuiteDashboard: React.FC<IqSuiteDashboardProps> = ({
   const handleTestFinished = (accuracy: number, avgRtMs: number) => {
     if (!activeTestDomain) return;
 
-    // Evaluate psychometrics using taxonomy engine
-    const { updatedProfile, rawScore, scaledScore, isNewPersonalBest } = evaluateSessionAndMutateProfile(
+    const { updatedProfile, rawScore, scaledScore } = evaluateSessionAndMutateProfile(
       profile,
       activeTestDomain,
       accuracy,
       avgRtMs
     );
 
-    // Save profile
     setProfile(updatedProfile);
     saveCognitiveProfileToCache(updatedProfile);
 
-    // Save history
     const record: SessionRecord = {
       id: Date.now().toString(),
       timestamp: new Date().toISOString(),
@@ -117,21 +107,18 @@ export const IqSuiteDashboard: React.FC<IqSuiteDashboardProps> = ({
       rawScore,
       scaledScore,
       difficultyBeta: updatedProfile.domainProfiles[activeTestDomain].beta,
-      isFlaggedBot: false
+      isFlaggedBot: false,
     };
     addSessionHistoryRecord(activeProfileId, record);
 
-    // Update global BPI
     onUpdateBpi(updatedProfile.overallIndex);
 
-    // Quest increment
     const nextGym = Math.min(3, dailyGymCompleted + 1);
     setDailyGymCompleted(nextGym);
     localStorage.setItem(`cogfit_daily_gym_${activeProfileId}`, nextGym.toString());
 
-    // Update streak counter for flow particles
     if (accuracy >= 80) {
-      setStreakCount(prev => prev + 1);
+      setStreakCount((prev) => prev + 1);
     } else {
       setStreakCount(0);
     }
@@ -141,7 +128,6 @@ export const IqSuiteDashboard: React.FC<IqSuiteDashboardProps> = ({
     triggerHaptic('correct');
   };
 
-  // Launch asynchronous ghost battle
   const startGhostBattle = () => {
     triggerHaptic('tap');
     setGhostMatchStatus('searching');
@@ -160,80 +146,91 @@ export const IqSuiteDashboard: React.FC<IqSuiteDashboardProps> = ({
     setGhostMatchStatus('finished');
   };
 
-  // Compute standard IQ equivalent metrics
   const estimatedIq = profile.overallIndex;
   const rankPercentile = Math.round(profile.domainProfiles.fluid_reasoning.percentile);
 
   return (
     <div className="space-y-6 relative min-h-[600px] p-1 sm:p-2">
-      {/* Dynamic atmospheric ambient glow synced to user focus streaks */}
+      {/* Subtle atmospheric ambient effect */}
       <ParticleCanvas streakCount={streakCount} isActive={!isTestRunning} />
 
       {/* Main Container Header */}
-      <div className="relative z-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 border-b border-slate-850 pb-4">
+      <div className="relative z-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 border-b border-[#E8E8F0] pb-4">
         <div>
-          <span className="text-[10px] font-mono uppercase tracking-widest text-cyan-400 font-bold block mb-1">
+          <span className="text-[11px] uppercase tracking-wider text-[#635BFF] font-extrabold block mb-1">
             Clinical Assessment Suite
           </span>
-          <h2 className="text-2xl font-black text-white flex items-center gap-2">
-            <Brain className="w-6 h-6 text-cyan-400 animate-pulse" />
+          <h2 className="text-2xl font-extrabold text-[#1E1B4B] flex items-center gap-2 tracking-tight">
+            <Brain className="w-6 h-6 text-[#635BFF]" />
             <span>Standardized IQ &amp; G-Factor Lab</span>
           </h2>
         </div>
 
         {/* Quest Status Gym Tracker */}
-        <div className="flex items-center gap-2 bg-slate-900 border border-slate-800 p-2.5 rounded-2xl">
-          <Flame className="w-5 h-5 text-amber-500 fill-amber-500 animate-bounce" />
-          <div className="text-left">
-            <span className="text-[9px] text-slate-400 block font-bold uppercase">Daily Mind Gym Quest</span>
-            <span className="text-xs font-black text-white">{dailyGymCompleted} / 3 Tasks</span>
+        <div className="flex items-center gap-2.5 bg-white border border-[#E8E8F0] shadow-sm px-3.5 py-2.5 rounded-2xl">
+          <div className="w-8 h-8 rounded-xl bg-[#FEF3C7] text-[#D97706] flex items-center justify-center shrink-0">
+            <Flame className="w-4 h-4 fill-[#F59E0B]" />
           </div>
-          <div className="w-12 h-1.5 bg-slate-950 rounded-full overflow-hidden ml-2">
-            <div 
+          <div className="text-left">
+            <span className="text-[10px] text-[#7C7B99] block font-bold uppercase tracking-wider">
+              Daily Mind Gym Quest
+            </span>
+            <span className="text-xs font-extrabold text-[#1E1B4B] tabular-nums">
+              {dailyGymCompleted} / 3 Tasks
+            </span>
+          </div>
+          <div className="w-14 h-2 bg-[#F1F0F7] rounded-full overflow-hidden ml-2">
+            <div
               style={{ width: `${(dailyGymCompleted / 3) * 100}%` }}
-              className="h-full bg-amber-500 transition-all duration-300"
+              className="h-full bg-[#F59E0B] rounded-full transition-all duration-300"
             />
           </div>
         </div>
       </div>
 
-      {/* COMPREHENSIVE STANDARDIZED CLINICAL IQ BATTERY HERO BANNER */}
+      {/* HIGH-CONTRAST STANDARDIZED CLINICAL IQ BATTERY HERO BANNER */}
       {!isTestRunning && (
-        <div className="relative z-10 p-5 sm:p-6 rounded-3xl bg-gradient-to-r from-blue-950/60 via-slate-900/90 to-purple-950/60 border-2 border-cyan-500/30 shadow-2xl backdrop-blur-md overflow-hidden">
-          <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-5">
-            <div className="space-y-2 max-w-2xl">
+        <div className="relative z-10 p-6 sm:p-7 rounded-3xl bg-[#1E1B4B] text-white shadow-xl shadow-[#1E1B4B]/20 overflow-hidden">
+          <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
+            <div className="space-y-3 max-w-2xl">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="px-2.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 text-[10px] font-mono font-bold uppercase tracking-wider">
+                <span className="px-2.5 py-1 rounded-lg bg-[#F97360] text-white text-[10px] font-extrabold uppercase tracking-wider">
                   Gold-Standard Psychometrics
                 </span>
-                <span className="text-[10px] font-mono text-slate-400">
-                  Norm-Referenced M=100, SD=15 • 95% Confidence Intervals
+                <span className="text-xs font-semibold text-[#D6D4F0] tabular-nums">
+                  Norm-Referenced M=100, SD=15 · 95% CI
                 </span>
               </div>
-              <h3 className="text-xl sm:text-2xl font-black text-white flex items-center gap-2">
+
+              <h3 className="text-xl sm:text-2xl font-extrabold text-white flex items-center gap-2 tracking-tight">
                 <span>Standardized Clinical IQ Assessment Battery</span>
-                <Sparkles className="w-5 h-5 text-amber-400 animate-pulse shrink-0" />
+                <Sparkles className="w-5 h-5 text-[#FDE68A] shrink-0" />
               </h3>
-              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                Comprehensive psychometric battery grounded in four clinical foundations:
-                <strong className="text-cyan-300"> Stanford-Binet (SB5)</strong> 5-Factor Profile,
-                <strong className="text-purple-300"> Raven’s Progressive Matrices</strong> (CPM/SPM/APM),
-                <strong className="text-emerald-300"> Wechsler Intelligence Scale for Children (WISC-V)</strong>, and
-                <strong className="text-indigo-300"> Wechsler Adult Intelligence Scale (WAIS-IV)</strong>.
+
+              <div className="w-10 h-1 rounded-full bg-[#F97360]" />
+
+              <p className="text-xs sm:text-sm text-[#E2E0F7] leading-relaxed">
+                Comprehensive psychometric battery grounded in four clinical foundations:{' '}
+                <strong className="text-[#FDE68A]">Stanford-Binet (SB5)</strong> 5-Factor Profile,{' '}
+                <strong className="text-[#C4B5FD]">Raven&apos;s Progressive Matrices</strong>{' '}
+                (CPM/SPM/APM),{' '}
+                <strong className="text-[#6EE7B7]">Wechsler Children (WISC-V)</strong>, and{' '}
+                <strong className="text-[#7DD3FC]">Wechsler Adult (WAIS-IV)</strong>.
               </p>
-              {/* Badges for the 4 scales */}
-              <div className="flex flex-wrap items-center gap-2 pt-1 font-mono text-[10px]">
-                <span className="px-2 py-0.5 rounded-md bg-slate-900 border border-slate-700 text-cyan-300">
-                  🏛️ Stanford-Binet SB5
+
+              {/* High-contrast pastel scale pills */}
+              <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] font-bold">
+                <span className="px-2.5 py-1 rounded-lg bg-[#FEF3C7] text-[#92400E]">
+                  Stanford-Binet SB5
                 </span>
-                <span className="px-2 py-0.5 rounded-md bg-slate-900 border border-slate-700 text-purple-300">
-                  🔮 Raven’s Matrices
+                <span className="px-2.5 py-1 rounded-lg bg-[#EFEBFF] text-[#4C1D95]">
+                  Raven&apos;s Matrices
                 </span>
-                <span className="px-2 py-0.5 rounded-md bg-slate-900 border border-slate-700 text-emerald-300">
-                  ⚖️ WISC-V (Pediatric)
+                <span className="px-2.5 py-1 rounded-lg bg-[#D1FAE5] text-[#065F46]">
+                  WISC-V (Pediatric)
                 </span>
-                <span className="px-2 py-0.5 rounded-md bg-slate-900 border border-slate-700 text-indigo-300">
-                  🎓 WAIS-IV (Adult)
+                <span className="px-2.5 py-1 rounded-lg bg-[#E0F2FE] text-[#075985]">
+                  WAIS-IV (Adult)
                 </span>
               </div>
             </div>
@@ -246,7 +243,7 @@ export const IqSuiteDashboard: React.FC<IqSuiteDashboardProps> = ({
                     onOpenComprehensiveIqModal();
                   }
                 }}
-                className="w-full sm:w-auto px-6 py-3.5 bg-gradient-to-r from-cyan-500 via-indigo-500 to-purple-600 hover:from-cyan-400 hover:via-indigo-400 hover:to-purple-500 text-slate-950 font-black text-xs font-mono uppercase tracking-wider rounded-2xl shadow-xl hover:shadow-cyan-500/20 transition-all flex items-center justify-center gap-2 cursor-pointer group"
+                className="w-full sm:w-auto px-6 py-3.5 bg-[#635BFF] hover:bg-[#7A73FF] text-white font-extrabold text-xs uppercase tracking-wider rounded-2xl shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer group"
               >
                 <span>Launch Clinical IQ Battery</span>
                 <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
@@ -258,46 +255,48 @@ export const IqSuiteDashboard: React.FC<IqSuiteDashboardProps> = ({
 
       {/* ACTIVE GAME TEST FRAME */}
       {isTestRunning && activeTestDomain && (
-        <div className="relative z-20 bg-slate-900/95 border border-slate-800 rounded-3xl p-6 shadow-2xl animate-in zoom-in-95 duration-200">
-          <div className="flex items-center justify-between pb-4 border-b border-slate-800 mb-6">
+        <div className="relative z-20 bg-white border border-[#E8E8F0] rounded-3xl p-5 sm:p-6 shadow-md animate-in zoom-in-95 duration-200">
+          <div className="flex items-center justify-between pb-4 border-b border-[#E8E8F0] mb-6">
             <div className="flex items-center gap-2">
-              <Activity className="w-5 h-5 text-cyan-400 animate-pulse" />
-              <span className="font-bold text-white uppercase text-xs tracking-wider">Psychometric Probe Active</span>
+              <Activity className="w-5 h-5 text-[#635BFF]" />
+              <span className="font-extrabold text-[#1E1B4B] uppercase text-xs tracking-wider">
+                Psychometric Probe Active
+              </span>
             </div>
-            <button 
+            <button
               onClick={() => {
                 setIsTestRunning(false);
                 setActiveTestDomain(null);
               }}
-              className="px-2.5 py-1 bg-slate-800 text-slate-400 hover:text-white rounded-lg text-[10px] font-mono uppercase"
+              className="px-3 py-1.5 bg-[#FFF2F0] hover:bg-[#FFE5E1] text-[#9A3412] rounded-xl text-xs font-bold cursor-pointer transition-colors"
             >
               Abort Probe
             </button>
           </div>
 
           {activeTestDomain === 'fluid_reasoning' && (
-            <MatrixReasoning 
+            <MatrixReasoning
               difficultyBeta={profile.domainProfiles.fluid_reasoning.beta}
               onSessionFinish={handleTestFinished}
             />
           )}
 
           {activeTestDomain === 'working_memory' && (
-            <SpatialGrid 
+            <SpatialGrid
               difficultyBeta={profile.domainProfiles.working_memory.beta}
               onSessionFinish={handleTestFinished}
             />
           )}
 
           {activeTestDomain === 'processing_speed' && (
-            <SymbolSearch 
+            <SymbolSearch
               difficultyBeta={profile.domainProfiles.processing_speed.beta}
               onSessionFinish={handleTestFinished}
             />
           )}
 
           {activeTestDomain === 'executive_function' && (
-            <StroopTask 
+            <StroopTask
               difficultyBeta={profile.domainProfiles.executive_function.beta}
               onSessionFinish={handleTestFinished}
             />
@@ -305,13 +304,23 @@ export const IqSuiteDashboard: React.FC<IqSuiteDashboardProps> = ({
 
           {activeTestDomain === 'visuospatial' && (
             <div className="space-y-4">
-              <div className="p-3 bg-cyan-950/40 border border-cyan-500/30 rounded-2xl flex items-center justify-between text-xs font-mono">
-                <span className="text-cyan-300 font-bold uppercase">Clinical 3D Mental Rotation Probe (Gv)</span>
-                <span className="text-slate-400">Target Beta: {profile.domainProfiles.visuospatial.beta}</span>
+              <div className="px-4 py-2.5 bg-[#E0F2FE] border border-[#BAE6FD] rounded-2xl flex items-center justify-between text-xs font-bold">
+                <span className="text-[#075985] uppercase tracking-wide">
+                  Clinical 3D Mental Rotation Probe (Gv)
+                </span>
+                <span className="text-[#075985]/80 tabular-nums">
+                  Target Beta: {profile.domainProfiles.visuospatial.beta}
+                </span>
               </div>
               <SpatialOrientationSimulator
                 activeAgeBracket={activeAge < 12 ? '5-11' : activeAge > 55 ? '56+' : '26-55'}
-                difficultyLevel={profile.domainProfiles.visuospatial.beta > 0.5 ? 'difficult' : profile.domainProfiles.visuospatial.beta < -0.5 ? 'easy' : 'intermediate'}
+                difficultyLevel={
+                  profile.domainProfiles.visuospatial.beta > 0.5
+                    ? 'difficult'
+                    : profile.domainProfiles.visuospatial.beta < -0.5
+                    ? 'easy'
+                    : 'intermediate'
+                }
                 onRecordTrial={(isCorrect, latencyMs) => {
                   handleTestFinished(isCorrect ? 88 : 55, latencyMs || 620);
                 }}
@@ -327,68 +336,76 @@ export const IqSuiteDashboard: React.FC<IqSuiteDashboardProps> = ({
       {/* DASHBOARD SUMMARY VIEW */}
       {!isTestRunning && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 relative z-10">
-          
           {/* Left Column: Metrics and Radar */}
           <div className="space-y-4">
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-4">
-              <h3 className="text-sm font-bold text-white flex items-center gap-1.5 uppercase tracking-wider font-mono">
-                <Target className="w-4 h-4 text-cyan-400" />
+            <div className="bg-white border border-[#E8E8F0] rounded-3xl p-5 space-y-4 shadow-sm">
+              <h3 className="text-sm font-extrabold text-[#1E1B4B] flex items-center gap-2 uppercase tracking-wider">
+                <Target className="w-4 h-4 text-[#635BFF]" />
                 <span>G-Factor Calibration</span>
               </h3>
 
-              {/* Radar Chart */}
-              <BrainRadarChart 
-                domainProfiles={profile.domainProfiles} 
-                theme={currentTheme}
-              />
+              <BrainRadarChart domainProfiles={profile.domainProfiles} theme={currentTheme} />
             </div>
 
-            {/* IQ Estimate & Brain Age */}
             <div className="grid grid-cols-2 gap-4">
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 text-center space-y-1">
-                <span className="text-[10px] text-slate-400 uppercase tracking-widest block font-mono">Cognitive Index</span>
-                <strong className="text-2xl font-black text-cyan-400">{estimatedIq}</strong>
-                <span className="text-[9px] text-slate-500 block">Scaled (Mean: 100)</span>
+              <div className="bg-white border border-[#E8E8F0] rounded-2xl p-4 text-center space-y-1 shadow-sm">
+                <span className="text-[10px] font-bold text-[#7C7B99] uppercase tracking-wider block">
+                  Cognitive Index
+                </span>
+                <strong className="text-2xl font-extrabold text-[#635BFF] tabular-nums block">
+                  {estimatedIq}
+                </strong>
+                <span className="text-[11px] text-[#5C5B7A] block">Scaled (Mean: 100)</span>
               </div>
 
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 text-center space-y-1">
-                <span className="text-[10px] text-slate-400 uppercase tracking-widest block font-mono">Cognitive Brain Age</span>
-                <strong className="text-2xl font-black text-indigo-400">{profile.cognitiveAge}</strong>
-                <span className="text-[9px] text-slate-500 block">Baseline Chrono: {activeAge}</span>
+              <div className="bg-white border border-[#E8E8F0] rounded-2xl p-4 text-center space-y-1 shadow-sm">
+                <span className="text-[10px] font-bold text-[#7C7B99] uppercase tracking-wider block">
+                  Brain Age
+                </span>
+                <strong className="text-2xl font-extrabold text-[#059669] tabular-nums block">
+                  {profile.cognitiveAge}
+                </strong>
+                <span className="text-[11px] text-[#5C5B7A] block">Chrono: {activeAge}</span>
               </div>
             </div>
           </div>
 
-          {/* Center Column: Core Test Battery Launchers */}
+          {/* Right Columns: Core Test Battery Launchers */}
           <div className="lg:col-span-2 space-y-4">
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-4">
-              <h3 className="text-sm font-bold text-white flex items-center justify-between">
-                <span className="flex items-center gap-1.5 uppercase tracking-wider font-mono">
-                  <Compass className="w-4 h-4 text-cyan-400" />
+            <div className="bg-white border border-[#E8E8F0] rounded-3xl p-5 space-y-4 shadow-sm">
+              <h3 className="text-sm font-extrabold text-[#1E1B4B] flex items-center justify-between gap-2 flex-wrap">
+                <span className="flex items-center gap-2 uppercase tracking-wider">
+                  <Compass className="w-4 h-4 text-[#635BFF]" />
                   <span>Clinical Standard Tests</span>
                 </span>
-                <span className="text-[10px] font-mono text-slate-400">IRT Difficulty Active</span>
+                <span className="text-[11px] font-bold text-[#059669] bg-[#D1FAE5] px-2.5 py-0.5 rounded-lg">
+                  IRT Difficulty Active
+                </span>
               </h3>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                
                 {/* 1. Fluid Reasoning */}
-                <div className="p-4 rounded-xl bg-slate-950 border border-slate-850 hover:border-purple-500/30 transition-all flex flex-col justify-between space-y-3">
+                <div className="p-4 rounded-2xl bg-[#FAF9F5] border border-[#E8E8F0] hover:border-[#635BFF]/40 transition-all flex flex-col justify-between space-y-3">
                   <div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-mono bg-purple-500/10 text-purple-400 px-1.5 py-0.5 rounded font-bold uppercase">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] bg-[#EFEBFF] text-[#4C1D95] px-2.5 py-1 rounded-lg font-extrabold uppercase">
                         Fluid Reasoning (Gf)
                       </span>
-                      <span className="text-xs font-mono text-slate-400">Beta: {profile.domainProfiles.fluid_reasoning.beta}</span>
+                      <span className="text-[11px] font-bold text-[#5C5B7A] tabular-nums">
+                        Beta: {profile.domainProfiles.fluid_reasoning.beta}
+                      </span>
                     </div>
-                    <h4 className="text-sm font-black text-white mt-2">Matrix Logic Progression</h4>
-                    <p className="text-[11px] text-slate-400 leading-normal mt-1">
-                      Identify deductive pattern progressions. Modeled after Raven's Progressive Matrices.
+                    <h4 className="text-sm font-extrabold text-[#1E1B4B] mt-2.5">
+                      Matrix Logic Progression
+                    </h4>
+                    <p className="text-xs text-[#5C5B7A] leading-relaxed mt-1">
+                      Identify deductive pattern progressions. Modeled after Raven&apos;s Progressive
+                      Matrices.
                     </p>
                   </div>
-                  <button 
+                  <button
                     onClick={() => handleLaunchTest('fluid_reasoning')}
-                    className="w-full py-2 bg-purple-600/20 hover:bg-purple-600 text-purple-300 hover:text-white text-[10px] font-mono uppercase tracking-wider rounded-lg transition-all flex items-center justify-center gap-1 cursor-pointer"
+                    className="w-full py-2.5 bg-[#635BFF] hover:bg-[#5148E5] text-white text-xs font-bold rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <span>Launch Matrix Test</span>
                     <ArrowRight className="w-3.5 h-3.5" />
@@ -396,22 +413,27 @@ export const IqSuiteDashboard: React.FC<IqSuiteDashboardProps> = ({
                 </div>
 
                 {/* 2. Working Memory */}
-                <div className="p-4 rounded-xl bg-slate-950 border border-slate-850 hover:border-indigo-500/30 transition-all flex flex-col justify-between space-y-3">
+                <div className="p-4 rounded-2xl bg-[#FAF9F5] border border-[#E8E8F0] hover:border-[#635BFF]/40 transition-all flex flex-col justify-between space-y-3">
                   <div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-mono bg-indigo-500/10 text-indigo-400 px-1.5 py-0.5 rounded font-bold uppercase">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] bg-[#FEF3C7] text-[#92400E] px-2.5 py-1 rounded-lg font-extrabold uppercase">
                         Working Memory (WMC)
                       </span>
-                      <span className="text-xs font-mono text-slate-400">Beta: {profile.domainProfiles.working_memory.beta}</span>
+                      <span className="text-[11px] font-bold text-[#5C5B7A] tabular-nums">
+                        Beta: {profile.domainProfiles.working_memory.beta}
+                      </span>
                     </div>
-                    <h4 className="text-sm font-black text-white mt-2">Spatial Matrix Span</h4>
-                    <p className="text-[11px] text-slate-400 leading-normal mt-1">
-                      Retain and trace coordinate blink placements inside a scaling active grid layout.
+                    <h4 className="text-sm font-extrabold text-[#1E1B4B] mt-2.5">
+                      Spatial Matrix Span
+                    </h4>
+                    <p className="text-xs text-[#5C5B7A] leading-relaxed mt-1">
+                      Retain and trace coordinate blink placements inside a scaling active grid
+                      layout.
                     </p>
                   </div>
-                  <button 
+                  <button
                     onClick={() => handleLaunchTest('working_memory')}
-                    className="w-full py-2 bg-indigo-600/20 hover:bg-indigo-600 text-indigo-300 hover:text-white text-[10px] font-mono uppercase tracking-wider rounded-lg transition-all flex items-center justify-center gap-1 cursor-pointer"
+                    className="w-full py-2.5 bg-[#1E1B4B] hover:bg-[#635BFF] text-white text-xs font-bold rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <span>Launch Spatial Test</span>
                     <ArrowRight className="w-3.5 h-3.5" />
@@ -419,22 +441,27 @@ export const IqSuiteDashboard: React.FC<IqSuiteDashboardProps> = ({
                 </div>
 
                 {/* 3. Processing Speed */}
-                <div className="p-4 rounded-xl bg-slate-950 border border-slate-850 hover:border-emerald-500/30 transition-all flex flex-col justify-between space-y-3">
+                <div className="p-4 rounded-2xl bg-[#FAF9F5] border border-[#E8E8F0] hover:border-[#059669]/40 transition-all flex flex-col justify-between space-y-3">
                   <div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-mono bg-emerald-500/10 text-emerald-400 px-1.5 py-0.5 rounded font-bold uppercase">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] bg-[#D1FAE5] text-[#065F46] px-2.5 py-1 rounded-lg font-extrabold uppercase">
                         Processing Speed (Gs)
                       </span>
-                      <span className="text-xs font-mono text-slate-400">Beta: {profile.domainProfiles.processing_speed.beta}</span>
+                      <span className="text-[11px] font-bold text-[#5C5B7A] tabular-nums">
+                        Beta: {profile.domainProfiles.processing_speed.beta}
+                      </span>
                     </div>
-                    <h4 className="text-sm font-black text-white mt-2">Coding Symbol Matching</h4>
-                    <p className="text-[11px] text-slate-400 leading-normal mt-1">
-                      Translate and match symbol keys under rapid time limits to assess motor visual reflex.
+                    <h4 className="text-sm font-extrabold text-[#1E1B4B] mt-2.5">
+                      Coding Symbol Matching
+                    </h4>
+                    <p className="text-xs text-[#5C5B7A] leading-relaxed mt-1">
+                      Translate and match symbol keys under rapid time limits to assess visual
+                      motor reflex.
                     </p>
                   </div>
-                  <button 
+                  <button
                     onClick={() => handleLaunchTest('processing_speed')}
-                    className="w-full py-2 bg-emerald-600/20 hover:bg-emerald-600 text-emerald-300 hover:text-slate-950 text-[10px] font-mono uppercase tracking-wider rounded-lg transition-all flex items-center justify-center gap-1 cursor-pointer"
+                    className="w-full py-2.5 bg-[#059669] hover:bg-[#047857] text-white text-xs font-bold rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <span>Launch Symbol Test</span>
                     <ArrowRight className="w-3.5 h-3.5" />
@@ -442,22 +469,27 @@ export const IqSuiteDashboard: React.FC<IqSuiteDashboardProps> = ({
                 </div>
 
                 {/* 4. Executive Function */}
-                <div className="p-4 rounded-xl bg-slate-950 border border-slate-850 hover:border-amber-500/30 transition-all flex flex-col justify-between space-y-3">
+                <div className="p-4 rounded-2xl bg-[#FAF9F5] border border-[#E8E8F0] hover:border-[#F97360]/40 transition-all flex flex-col justify-between space-y-3">
                   <div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-mono bg-amber-500/10 text-amber-400 px-1.5 py-0.5 rounded font-bold uppercase">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] bg-[#FFF2F0] text-[#9A3412] px-2.5 py-1 rounded-lg font-extrabold uppercase">
                         Executive Function (EF)
                       </span>
-                      <span className="text-xs font-mono text-slate-400">Beta: {profile.domainProfiles.executive_function.beta}</span>
+                      <span className="text-[11px] font-bold text-[#5C5B7A] tabular-nums">
+                        Beta: {profile.domainProfiles.executive_function.beta}
+                      </span>
                     </div>
-                    <h4 className="text-sm font-black text-white mt-2">Attentional Stroop Probe</h4>
-                    <p className="text-[11px] text-slate-400 leading-normal mt-1">
-                      Actively suppress the interference color-word text response to match actual ink pigments.
+                    <h4 className="text-sm font-extrabold text-[#1E1B4B] mt-2.5">
+                      Attentional Stroop Probe
+                    </h4>
+                    <p className="text-xs text-[#5C5B7A] leading-relaxed mt-1">
+                      Actively suppress conflicting word text responses to match actual ink
+                      pigments.
                     </p>
                   </div>
-                  <button 
+                  <button
                     onClick={() => handleLaunchTest('executive_function')}
-                    className="w-full py-2 bg-amber-600/20 hover:bg-amber-600 text-amber-300 hover:text-slate-950 text-[10px] font-mono uppercase tracking-wider rounded-lg transition-all flex items-center justify-center gap-1 cursor-pointer"
+                    className="w-full py-2.5 bg-[#F97360] hover:bg-[#EA614E] text-white text-xs font-bold rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <span>Launch Stroop Test</span>
                     <ArrowRight className="w-3.5 h-3.5" />
@@ -465,74 +497,85 @@ export const IqSuiteDashboard: React.FC<IqSuiteDashboardProps> = ({
                 </div>
 
                 {/* 5. Visuospatial Processing */}
-                <div className="p-4 rounded-xl bg-slate-950 border border-slate-850 hover:border-cyan-500/30 transition-all flex flex-col justify-between space-y-3">
-                  <div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-mono bg-cyan-500/10 text-cyan-400 px-1.5 py-0.5 rounded font-bold uppercase">
-                        Visuospatial (Gv)
-                      </span>
-                      <span className="text-xs font-mono text-slate-400">Beta: {profile.domainProfiles.visuospatial.beta}</span>
+                <div className="p-4 rounded-2xl bg-[#FAF9F5] border border-[#E8E8F0] hover:border-[#0284C7]/40 transition-all flex flex-col justify-between space-y-3 md:col-span-2">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[10px] bg-[#E0F2FE] text-[#075985] px-2.5 py-1 rounded-lg font-extrabold uppercase">
+                          Visuospatial (Gv)
+                        </span>
+                        <span className="text-[11px] font-bold text-[#5C5B7A] tabular-nums">
+                          Beta: {profile.domainProfiles.visuospatial.beta}
+                        </span>
+                      </div>
+                      <h4 className="text-sm font-extrabold text-[#1E1B4B] mt-2">
+                        3D Mental Rotation &amp; Perspective
+                      </h4>
+                      <p className="text-xs text-[#5C5B7A] leading-relaxed mt-1 max-w-xl">
+                        Mentally rotate spatial geometries to detect congruent angular coordinates
+                        under timed inspection.
+                      </p>
                     </div>
-                    <h4 className="text-sm font-black text-white mt-2">3D Mental Rotation &amp; Perspective</h4>
-                    <p className="text-[11px] text-slate-400 leading-normal mt-1">
-                      Mentally rotate spatial geometries to detect congruent angular coordinates under timed inspection.
-                    </p>
+                    <button
+                      onClick={() => handleLaunchTest('visuospatial')}
+                      className="sm:w-auto w-full px-5 py-2.5 bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-bold rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+                    >
+                      <span>Launch Visuospatial</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
                   </div>
-                  <button 
-                    onClick={() => handleLaunchTest('visuospatial')}
-                    className="w-full py-2 bg-cyan-600/20 hover:bg-cyan-600 text-cyan-300 hover:text-slate-950 text-[10px] font-mono uppercase tracking-wider rounded-lg transition-all flex items-center justify-center gap-1 cursor-pointer"
-                  >
-                    <span>Launch Visuospatial Test</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
                 </div>
-
               </div>
             </div>
 
             {/* Asynchronous Matchmaking & Leagues */}
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <div className="p-2.5 rounded-xl bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">
-                  <TrophyIcon className="w-6 h-6" />
+            <div className="bg-white border border-[#E8E8F0] rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-sm">
+              <div className="flex items-center gap-3.5">
+                <div className="w-11 h-11 rounded-2xl bg-[#EFEBFF] text-[#635BFF] flex items-center justify-center shrink-0">
+                  <TrophyIcon className="w-5 h-5" />
                 </div>
                 <div>
-                  <h4 className="text-sm font-black text-white">Percentile Matchmaking Arena</h4>
-                  <p className="text-xs text-slate-400">
-                    Compete in asymmetric ghost-battles against records of players in your standard {rankPercentile}th percentile bracket.
+                  <h4 className="text-sm font-extrabold text-[#1E1B4B]">
+                    Percentile Matchmaking Arena
+                  </h4>
+                  <p className="text-xs text-[#5C5B7A] mt-0.5">
+                    Compete in ghost battles against players in your{' '}
+                    <strong className="text-[#1E1B4B] tabular-nums">{rankPercentile}th</strong>{' '}
+                    percentile bracket.
                   </p>
                 </div>
               </div>
-              <button 
+              <button
                 onClick={startGhostBattle}
-                className="px-5 py-2.5 bg-gradient-to-r from-cyan-500 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-slate-950 font-bold text-xs rounded-xl uppercase tracking-wider transition-all flex items-center gap-1.5 cursor-pointer shrink-0"
+                className="w-full sm:w-auto px-5 py-2.5 bg-[#1E1B4B] hover:bg-[#635BFF] text-white font-bold text-xs rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
               >
+                <Zap className="w-3.5 h-3.5 text-[#FDE68A]" />
                 <span>Find Ghost Match</span>
-                <Sparkles className="w-4 h-4 animate-pulse text-slate-950" />
               </button>
             </div>
           </div>
-
         </div>
       )}
 
       {/* Ghost matchmaking modal */}
       {showGhostModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md">
-          <div className="w-full max-w-sm rounded-3xl bg-slate-900 border border-slate-850 p-6 text-center space-y-4 relative overflow-hidden">
-            <button 
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1E1B4B]/60 backdrop-blur-sm">
+          <div className="w-full max-w-sm rounded-3xl bg-white border border-[#E8E8F0] shadow-2xl p-6 text-center space-y-4 relative overflow-hidden">
+            <button
               onClick={() => setShowGhostModal(false)}
-              className="absolute top-4 right-4 text-slate-400 hover:text-white font-bold text-xs"
+              className="absolute top-4 right-4 text-[#7C7B99] hover:text-[#1E1B4B] font-bold text-xs cursor-pointer"
             >
               Cancel
             </button>
 
             {ghostMatchStatus === 'searching' && (
-              <div className="space-y-4">
-                <RefreshCw className="w-10 h-10 text-cyan-400 animate-spin mx-auto" />
+              <div className="space-y-4 py-4">
+                <RefreshCw className="w-10 h-10 text-[#635BFF] animate-spin mx-auto" />
                 <div>
-                  <h4 className="font-bold text-white">Syncing Asymmetric Records...</h4>
-                  <p className="text-xs text-slate-400">Scanning population data within standard {rankPercentile}th percentile...</p>
+                  <h4 className="font-extrabold text-[#1E1B4B]">Syncing Records…</h4>
+                  <p className="text-xs text-[#5C5B7A] mt-1">
+                    Scanning population data within {rankPercentile}th percentile…
+                  </p>
                 </div>
               </div>
             )}
@@ -541,30 +584,43 @@ export const IqSuiteDashboard: React.FC<IqSuiteDashboardProps> = ({
               <div className="space-y-4">
                 <div className="flex justify-around items-center py-4">
                   <div>
-                    <div className="w-12 h-12 rounded-full bg-cyan-600/20 text-cyan-400 border border-cyan-500/30 flex items-center justify-center font-bold font-mono text-sm mx-auto">
+                    <div className="w-12 h-12 rounded-full bg-[#EFEBFF] text-[#4C1D95] font-extrabold text-sm flex items-center justify-center mx-auto">
                       {activeProfileName[0]}
                     </div>
-                    <span className="text-xs font-bold text-slate-300 block mt-2">{activeProfileName}</span>
-                    <span className="text-[10px] font-mono text-slate-500">IQ {estimatedIq}</span>
+                    <span className="text-xs font-extrabold text-[#1E1B4B] block mt-2">
+                      {activeProfileName}
+                    </span>
+                    <span className="text-[11px] font-semibold text-[#635BFF] tabular-nums">
+                      IQ {estimatedIq}
+                    </span>
                   </div>
-                  <span className="text-lg font-black text-amber-500 italic animate-pulse">VS</span>
+                  <span className="text-lg font-extrabold text-[#F97360] italic">VS</span>
                   <div>
-                    <div className="w-12 h-12 rounded-full bg-purple-600/20 text-purple-400 border border-purple-500/30 flex items-center justify-center font-bold font-mono text-sm mx-auto">
+                    <div className="w-12 h-12 rounded-full bg-[#FFF2F0] text-[#9A3412] font-extrabold text-sm flex items-center justify-center mx-auto">
                       {opponentName[0]}
                     </div>
-                    <span className="text-xs font-bold text-slate-300 block mt-2">{opponentName}</span>
-                    <span className="text-[10px] font-mono text-slate-500">IQ {opponentRank}</span>
+                    <span className="text-xs font-extrabold text-[#1E1B4B] block mt-2">
+                      {opponentName}
+                    </span>
+                    <span className="text-[11px] font-semibold text-[#F97360] tabular-nums">
+                      IQ {opponentRank}
+                    </span>
                   </div>
                 </div>
 
-                <div className="p-3 bg-slate-950 rounded-xl border border-slate-850 text-xs text-slate-300 text-left space-y-1">
-                  <span className="font-bold text-cyan-300 font-mono text-[10px] block uppercase">Ghost Challenge Protocol:</span>
-                  <p>Complete any Standard Test. The player achieving the highest accuracy-to-latency ratio wins the asynchronous bracket.</p>
+                <div className="p-3.5 bg-[#FAF9F5] rounded-2xl border border-[#E8E8F0] text-xs text-[#5C5B7A] text-left space-y-1">
+                  <span className="font-extrabold text-[#635BFF] text-[10px] block uppercase tracking-wider">
+                    Ghost Challenge Protocol
+                  </span>
+                  <p>
+                    Complete any Standard Test. The highest accuracy-to-latency ratio wins the
+                    asynchronous bracket.
+                  </p>
                 </div>
 
-                <button 
+                <button
                   onClick={completeGhostBattle}
-                  className="w-full py-3 bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs uppercase tracking-wider rounded-xl cursor-pointer"
+                  className="w-full py-3 bg-[#635BFF] hover:bg-[#5148E5] text-white font-bold text-xs uppercase tracking-wider rounded-xl cursor-pointer transition-colors"
                 >
                   Enter Asymmetric Arena
                 </button>
@@ -572,19 +628,22 @@ export const IqSuiteDashboard: React.FC<IqSuiteDashboardProps> = ({
             )}
 
             {ghostMatchStatus === 'finished' && (
-              <div className="space-y-4">
-                <div className="p-3 bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 rounded-full inline-block">
-                  <TrophyIcon className="w-8 h-8 animate-bounce" />
+              <div className="space-y-4 py-2">
+                <div className="p-3.5 bg-[#D1FAE5] text-[#059669] rounded-full inline-block">
+                  <TrophyIcon className="w-8 h-8" />
                 </div>
                 <div>
-                  <h4 className="font-black text-white">Ghost Battle Victorious! 🎉</h4>
-                  <p className="text-xs text-slate-400 mt-1">
-                    Your visual-motor accuracy outperformed {opponentName}'s recording by 14.5%! Standard rating updated.
+                  <h4 className="font-extrabold text-[#1E1B4B] text-lg">
+                    Ghost Battle Victory!
+                  </h4>
+                  <p className="text-xs text-[#5C5B7A] mt-1 leading-relaxed">
+                    Your visual-motor accuracy outperformed {opponentName}&apos;s recording by
+                    14.5%. Standard rating updated.
                   </p>
                 </div>
-                <button 
+                <button
                   onClick={() => setShowGhostModal(false)}
-                  className="w-full py-2.5 bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs uppercase rounded-xl cursor-pointer"
+                  className="w-full py-2.5 bg-[#1E1B4B] hover:bg-[#635BFF] text-white font-bold text-xs uppercase rounded-xl cursor-pointer transition-colors"
                 >
                   Close Match
                 </button>

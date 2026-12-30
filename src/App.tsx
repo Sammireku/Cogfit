@@ -61,6 +61,7 @@ import { resolveThemePreset, resolveCohort } from './utils/themePresets';
 import { CognitiveChallengeModal } from './components/CognitiveChallengeModal';
 import { ThemeSettingsPanel } from './components/ThemeSettingsPanel';
 import { AiCoachNotification } from './components/AiCoachNotification';
+import { AchievementShareModal } from './components/AchievementShareModal';
 import { triggerHaptic } from './utils/haptics';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -88,7 +89,13 @@ import {
   Share2,
   HelpCircle,
   ShieldCheck,
-  Compass
+  Compass,
+  Search,
+  X,
+  ArrowLeft,
+  Star,
+  SkipForward,
+  HeartHandshake
 } from 'lucide-react';
 
 const DEFAULT_PROFILES: UserProfileAccount[] = [
@@ -141,6 +148,24 @@ export interface ArcadeGameMetadata {
   metric: string;
   desc: string;
 }
+
+const QUEST_ORDER: string[] = [
+  'stroop',
+  'inhibitionimpulse',
+  'strooptask',
+  'memory',
+  'spatialgrid',
+  'nback',
+  'taskswitcher',
+  'taskmatrix',
+  'matrixreasoning',
+  'speedmatch',
+  'symbolsearch',
+  'auditorypitch',
+  'wordsynapse',
+  'spatialorientation',
+  'complexpattern',
+];
 
 export const ALL_GAMES_CATALOG: ArcadeGameMetadata[] = [
   {
@@ -408,8 +433,8 @@ export default function App() {
   // User-selectable Game Difficulty levels (Easy, Intermediate, Difficult)
   const [difficultyLevel, setDifficultyLevel] = useState<'easy' | 'intermediate' | 'difficult'>('intermediate');
 
-  // Insights Sub-Tab Filter System (All, Badges, 3D Brain, Peak Hours, Leaderboard, Analytics)
-  const [insightsSubTab, setInsightsSubTab] = useState<'all' | 'badges' | '3dbrain' | 'peak' | 'leaderboard' | 'analytics'>('all');
+  // Insights Sub-Tab Filter System (3D Brain default, All, Badges, Peak Hours, Leaderboard, Analytics)
+  const [insightsSubTab, setInsightsSubTab] = useState<'all' | 'badges' | '3dbrain' | 'peak' | 'leaderboard' | 'analytics'>('3dbrain');
 
   // Progressive Game Level Selection Modal State
   const [isProgressiveLevelModalOpen, setIsProgressiveLevelModalOpen] = useState<boolean>(false);
@@ -424,6 +449,20 @@ export default function App() {
   // Arcade Sub-Tab: Free-Play Games Library vs Household Arcade Duels
   const [arcadeSubTab, setArcadeSubTab] = useState<'games' | 'duels'>('games');
   const [gamesListFilter, setGamesListFilter] = useState<'all' | 'executive' | 'memory' | 'speed' | 'reasoning' | 'visuospatial' | 'social_junior'>('all');
+  const [librarySearch, setLibrarySearch] = useState<string>('');
+  const [librarySort, setLibrarySort] = useState<'category' | 'weakest' | 'recent'>('category');
+  const [recentGames, setRecentGames] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem('cogfit_recent_games');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [isArenaOpen, setIsArenaOpen] = useState<boolean>(false);
+  const [isShareCardOpen, setIsShareCardOpen] = useState<boolean>(false);
+  const [sessionErrorStreak, setSessionErrorStreak] = useState<number>(0);
+  const [showRecoveryBanner, setShowRecoveryBanner] = useState<boolean>(false);
 
   // Standardized Clinical IQ Assessment Modal State (Stanford-Binet, Raven, WISC, WAIS)
   const [isComprehensiveIqModalOpen, setIsComprehensiveIqModalOpen] = useState<boolean>(false);
@@ -560,6 +599,98 @@ export default function App() {
     }, 300);
   };
 
+  // Purchase a Streak Freeze using NeuroCurrency
+  const handleBuyStreakFreeze = () => {
+    const FREEZE_COST = 50;
+    const currentGems = activeProfile?.neuroCurrency ?? 150;
+    if (currentGems < FREEZE_COST) return;
+    triggerHaptic('correct');
+    const updated = profiles.map((p) => {
+      if (p.id === activeProfileId) {
+        return {
+          ...p,
+          neuroCurrency: (p.neuroCurrency ?? 150) - FREEZE_COST,
+          streakFreezeCount: (p.streakFreezeCount ?? 0) + 1,
+        };
+      }
+      return p;
+    });
+    saveProfiles(updated);
+    setAdaptiveReasonToast('Streak Freeze equipped! Your streak is protected ❄️');
+    setTimeout(() => setAdaptiveReasonToast(null), 3500);
+  };
+
+  // Claim a completed Quest Zone bonus (+75 NeuroCurrency)
+  const handleClaimZoneReward = (zoneNum: number, rewardGems: number) => {
+    if (activeProfile?.claimedZoneRewards?.includes(zoneNum)) return;
+    triggerHaptic('correct');
+    const updated = profiles.map((p) => {
+      if (p.id === activeProfileId) {
+        const claimed = p.claimedZoneRewards || [];
+        return {
+          ...p,
+          neuroCurrency: (p.neuroCurrency ?? 150) + rewardGems,
+          claimedZoneRewards: [...claimed, zoneNum],
+        };
+      }
+      return p;
+    });
+    saveProfiles(updated);
+    setAdaptiveReasonToast(`Zone ${zoneNum} Bonus Claimed: +${rewardGems} NeuroCurrency 💎`);
+    setTimeout(() => setAdaptiveReasonToast(null), 3500);
+  };
+
+  // Persist quest node progress (stars, best score, cleared)
+  const recordQuestNodeProgress = (gameId: string, accuracyPct: number, scoreEarned: number) => {
+    const earnedStars = accuracyPct >= 85 ? 3 : accuracyPct >= 70 ? 2 : accuracyPct >= 50 ? 1 : 0;
+    const cleared = accuracyPct >= 50;
+    if (!cleared) return;
+
+    const updated = profiles.map((p) => {
+      if (p.id !== activeProfileId) return p;
+      const existing = p.questProgress?.[gameId];
+      const bestStars = Math.max(existing?.stars || 0, earnedStars);
+      const bestScore = Math.max(existing?.bestScore || 0, scoreEarned);
+      const wasCleared = existing?.cleared || false;
+      if (wasCleared && bestStars === (existing?.stars || 0) && bestScore === (existing?.bestScore || 0)) {
+        return p;
+      }
+      return {
+        ...p,
+        questProgress: {
+          ...(p.questProgress || {}),
+          [gameId]: {
+            stars: bestStars,
+            bestScore,
+            cleared: true,
+            clearedAt: existing?.clearedAt || Date.now(),
+          },
+        },
+      };
+    });
+    saveProfiles(updated);
+  };
+
+  // Launch any game directly inside the distraction-free full-screen Arena
+  const launchGameInArena = (gameId: string) => {
+    triggerHaptic('correct');
+    setActiveGame(gameId as any);
+    setActiveAppTab('arcade');
+    setArcadeSubTab('games');
+    setSessionErrorStreak(0);
+    setShowRecoveryBanner(false);
+    setIsArenaOpen(true);
+    setRecentGames((prev) => {
+      const next = [gameId, ...prev.filter((id) => id !== gameId)].slice(0, 12);
+      try {
+        localStorage.setItem('cogfit_recent_games', JSON.stringify(next));
+      } catch {
+        // ignore storage quota errors
+      }
+      return next;
+    });
+  };
+
   // Update unlocked levels in Today's task for current profile
   const handleCompleteTodayLevel = (levelNumber: number, score: number, accuracy: number) => {
     const passed = accuracy >= 50;
@@ -574,9 +705,10 @@ export default function App() {
       4: 'coop',
     };
 
+    const mappedGameId = levelToGameMap[levelNumber] || 'stroop';
     if (passed) {
       setLastCompletedGame({
-        gameId: levelToGameMap[levelNumber] || 'stroop',
+        gameId: mappedGameId,
         score,
         timestamp: Date.now(),
       });
@@ -588,6 +720,8 @@ export default function App() {
         const currentStreak = p.streakDays || 4;
         const alreadyUpdatedToday = p.lastCompletedDate === todayStr;
         const nextStreak = isFinishedAll4 && !alreadyUpdatedToday ? currentStreak + 1 : currentStreak;
+        const existingQuest = p.questProgress?.[mappedGameId];
+        const earnedStars = accuracy >= 85 ? 3 : accuracy >= 70 ? 2 : accuracy >= 50 ? 1 : 0;
 
         return {
           ...p,
@@ -598,6 +732,17 @@ export default function App() {
             ...p.levelScores,
             [String(levelNumber)]: { score, accuracy, passed },
           },
+          questProgress: passed
+            ? {
+                ...(p.questProgress || {}),
+                [mappedGameId]: {
+                  stars: Math.max(existingQuest?.stars || 0, earnedStars),
+                  bestScore: Math.max(existingQuest?.bestScore || 0, score),
+                  cleared: true,
+                  clearedAt: existingQuest?.clearedAt || Date.now(),
+                },
+              }
+            : p.questProgress,
         };
       }
       return p;
@@ -617,15 +762,25 @@ export default function App() {
     }
   }, [progress, profile]);
 
+  // Close Arena with Escape key
+  useEffect(() => {
+    if (!isArenaOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsArenaOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isArenaOpen]);
+
   // Synchronize Binaural Audio waves to active game modules
   useEffect(() => {
-    if (soundEnabled && activeAppTab === 'arcade') {
+    if (soundEnabled && isArenaOpen) {
       const targetWave = getRecommendedWave(activeGame as any);
       binauralAudioEngine.start(targetWave);
     } else {
       binauralAudioEngine.stop();
     }
-  }, [activeGame, soundEnabled, activeAppTab]);
+  }, [activeGame, soundEnabled, isArenaOpen]);
 
   // Check and trigger daily reminder Web Notification during peak hour if enabled,
   // and proactively monitor for declining BPI trends targeting underperforming regions
@@ -651,9 +806,16 @@ export default function App() {
     if (isCorrect) {
       nextSuccesses += 1;
       nextFailures = 0;
+      setSessionErrorStreak(0);
+      setShowRecoveryBanner(false);
     } else {
       nextFailures += 1;
       nextSuccesses = 0;
+      setSessionErrorStreak((prev) => {
+        const nextErr = prev + 1;
+        if (nextErr >= 3) setShowRecoveryBanner(true);
+        return nextErr;
+      });
     }
 
     setConsecutiveSuccesses(nextSuccesses);
@@ -692,6 +854,11 @@ export default function App() {
     const newBpi = Math.max(100, Math.min(1000, accuracyScore + speedScore + difficultyScore));
     setBpi(newBpi);
 
+    // Persist quest node stars & clear state when player hits a solid run
+    if (isCorrect && (newHistory.length >= 5 || nextSuccesses === 0)) {
+      recordQuestNodeProgress(activeGame, Math.round(accuracyPct * 100), Math.round(newBpi));
+    }
+
     // Persist to Background Sync service (queues in local storage, registers Service Worker sync, and flushes to Firebase)
     const pointsEarned = Math.round(isCorrect ? Math.max(10, (1000 - latencyMs) / 10) : 0);
     backgroundSyncService
@@ -713,7 +880,9 @@ export default function App() {
   return (
     <div
       style={themePreset.styleOverrides}
-      className={`min-h-screen ${themePreset.pageBgClass} font-sans selection:bg-blue-600 selection:text-white flex flex-col justify-between transition-all duration-300 pb-20`}
+      className={`min-h-screen ${themePreset.pageBgClass} font-sans selection:bg-[#635BFF] selection:text-white flex flex-col justify-between transition-colors duration-300 pb-24 ${
+        adhdFlowState ? 'cogfit-adhd-flow' : ''
+      } ${tremorSupport ? 'cogfit-tremor-snap' : ''}`}
     >
       {/* Onboarding Modal */}
       <OnboardingModal />
@@ -790,9 +959,8 @@ export default function App() {
           gameIcon={progressiveModalGame.icon}
           profile={activeProfile}
           onSelectLevelToPlay={(levelNumber) => {
-            setActiveGame(progressiveModalGame.id as any);
-            setActiveAppTab('arcade');
-            triggerHaptic('correct');
+            void levelNumber;
+            launchGameInArena(progressiveModalGame.id);
           }}
           theme={currentTheme}
         />
@@ -889,6 +1057,21 @@ export default function App() {
         theme={currentTheme}
       />
 
+      {/* Visual PNG Achievement Share Card Modal */}
+      <AchievementShareModal
+        isOpen={isShareCardOpen}
+        onClose={() => setIsShareCardOpen(false)}
+        playerName={activeProfile?.name || 'Player'}
+        bpi={bpi}
+        tier={tier}
+        streakDays={activeProfile?.streakDays || 5}
+        dailyCompleted={Math.min(4, Math.max(0, unlockedTodayLevel - 1))}
+        questCleared={QUEST_ORDER.filter((id) => activeProfile?.questProgress?.[id]?.cleared).length}
+        questTotal={QUEST_ORDER.length}
+        iqScore={activeProfile?.iqAssessment?.score}
+        onCopySummary={handleShareProgress}
+      />
+
       {/* 2-Minute Cognitive Optokinetic Warmup Modal */}
       <CognitiveWarmupModal
         isOpen={isWarmupModalOpen}
@@ -907,8 +1090,7 @@ export default function App() {
 
           // Run any deferred daily sequence game launches
           if (pendingGameLaunch) {
-            setActiveAppTab(pendingGameLaunch.tab);
-            setActiveGame(pendingGameLaunch.game);
+            launchGameInArena(pendingGameLaunch.game);
             setPendingGameLaunch(null);
           }
         }}
@@ -933,16 +1115,16 @@ export default function App() {
 
       {/* Floating Adaptive Difficulty Transparency Notification Toast */}
       {adaptiveReasonToast && (
-        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-mono text-xs font-bold px-4 py-2.5 rounded-2xl shadow-2xl border border-blue-400 flex items-center gap-2 animate-in fade-in slide-in-from-top-4 duration-200">
-          <Zap className="w-4 h-4 text-amber-300 animate-pulse" />
+        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-[#1E1B4B] text-white text-xs font-bold px-4 py-2.5 rounded-2xl shadow-xl border border-[#3A357A] flex items-center gap-2">
+          <Zap className="w-4 h-4 text-[#F97360]" />
           <span>{adaptiveReasonToast}</span>
         </div>
       )}
 
       {/* Share Progress Toast Notification */}
       {showShareToast && (
-        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-gradient-to-r from-emerald-600 to-teal-600 text-white font-mono text-xs font-bold px-4 py-2.5 rounded-2xl shadow-2xl border border-emerald-400 flex items-center gap-2 animate-in fade-in slide-in-from-top-4 duration-200">
-          <Share2 className="w-4 h-4 text-emerald-200" />
+        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-[#065F46] text-white text-xs font-bold px-4 py-2.5 rounded-2xl shadow-xl flex items-center gap-2">
+          <Share2 className="w-4 h-4 text-[#D1FAE5]" />
           <span>Progress summary copied to clipboard!</span>
         </div>
       )}
@@ -973,149 +1155,14 @@ export default function App() {
         activeProfilePhoto={activeProfile?.avatarUrl}
         activeProfileName={activeProfile?.name}
         onOpenMultiUserModal={() => setIsMultiUserModalOpen(true)}
+        onOpenChallenge={() => setIsCognitiveChallengeModalOpen(true)}
+        neuroCurrency={activeProfile?.neuroCurrency ?? 150}
       />
-
-      {/* ACCESSIBILITY & CONTROLS QUICK BAR: Guarantees UI options and ADHD checkboxes are ALWAYS displayed & accessible */}
-      <div className="w-full max-w-7xl mx-auto px-3 sm:px-6 pt-2">
-        <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-2.5 sm:p-3 flex items-center justify-between flex-wrap gap-2 shadow-md">
-          <div className="flex items-center gap-3 flex-wrap">
-            <span className="text-[10px] font-mono text-pink-400 font-bold uppercase tracking-wider flex items-center gap-1.5">
-              <Sliders className="w-3.5 h-3.5" />
-              <span>Accessibility &amp; Flow:</span>
-            </span>
-
-            {/* Checkbox: ADHD Flow */}
-            <label className="flex items-center gap-1.5 text-xs text-slate-300 hover:text-white cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={adhdFlowState}
-                onChange={(e) => {
-                  triggerHaptic('tap');
-                  setAdhdFlowState(e.target.checked);
-                }}
-                className="rounded border-slate-700 bg-slate-950 text-indigo-500 cursor-pointer h-3.5 w-3.5"
-              />
-              <span className="font-semibold text-[11px]">ADHD Flow</span>
-            </label>
-
-            {/* Checkbox: Tremor Support */}
-            <label className="flex items-center gap-1.5 text-xs text-slate-300 hover:text-white cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={tremorSupport}
-                onChange={(e) => {
-                  triggerHaptic('tap');
-                  setTremorSupport(e.target.checked);
-                }}
-                className="rounded border-slate-700 bg-slate-950 text-indigo-500 cursor-pointer h-3.5 w-3.5"
-              />
-              <span className="font-semibold text-[11px]">Tremor Snap</span>
-            </label>
-
-            {/* Checkbox: Dyscalculia Shapes */}
-            <label className="flex items-center gap-1.5 text-xs text-slate-300 hover:text-white cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={dyscalculiaShapes}
-                onChange={(e) => {
-                  triggerHaptic('tap');
-                  setDyscalculiaShapes(e.target.checked);
-                }}
-                className="rounded border-slate-700 bg-slate-950 text-indigo-500 cursor-pointer h-3.5 w-3.5"
-              />
-              <span className="font-semibold text-[11px]">Dyscalculia Shapes</span>
-            </label>
-          </div>
-
-          {/* Cognitive Challenge & Neuro-Store Button */}
-          <button
-            onClick={() => {
-              triggerHaptic('tap');
-              setIsCognitiveChallengeModalOpen(true);
-            }}
-            className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black text-[11px] shadow-sm cursor-pointer"
-          >
-            <span>⚡ Cognitive Challenge</span>
-            <span className="bg-slate-950 text-amber-300 font-mono px-1.5 py-0.2 rounded text-[10px]">
-              {activeProfile.neuroCurrency ?? 150} 💎
-            </span>
-          </button>
-
-          <div className="flex items-center gap-2">
-            {/* Quick theme selector pills */}
-            <div className="flex items-center bg-slate-950 p-1 rounded-xl border border-slate-800 text-[10px] font-mono">
-              <button
-                onClick={() => {
-                  triggerHaptic('tap');
-                  setCurrentTheme('playful');
-                }}
-                className={`px-2 py-0.5 rounded-lg transition-all ${
-                  currentTheme === 'playful' ? 'bg-pink-600 text-white font-bold' : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                Kids
-              </button>
-              <button
-                onClick={() => {
-                  triggerHaptic('tap');
-                  setCurrentTheme('neumorphic');
-                }}
-                className={`px-2 py-0.5 rounded-lg transition-all ${
-                  currentTheme === 'neumorphic' ? 'bg-cyan-600 text-white font-bold' : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                Adults
-              </button>
-              <button
-                onClick={() => {
-                  triggerHaptic('tap');
-                  setCurrentTheme('highcontrast');
-                }}
-                className={`px-2 py-0.5 rounded-lg transition-all ${
-                  currentTheme === 'highcontrast' ? 'bg-yellow-400 text-black font-black' : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                Seniors
-              </button>
-            </div>
-
-            {/* Sound Toggle */}
-            <button
-              onClick={() => {
-                triggerHaptic('tap');
-                const nextVal = !soundEnabled;
-                setSoundEnabled(nextVal);
-                localStorage.setItem('cogfit_sound_enabled', String(nextVal));
-              }}
-              className="p-1.5 bg-slate-950 hover:bg-slate-850 border border-slate-800 rounded-xl text-slate-300 hover:text-white cursor-pointer"
-              title={soundEnabled ? 'Mute Audio' : 'Enable Audio'}
-            >
-              {soundEnabled ? <Volume2 className="w-3.5 h-3.5 text-emerald-400" /> : <VolumeX className="w-3.5 h-3.5 text-slate-500" />}
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* AI Coach Weak Performance Domain Analysis Notification System */}
-      <div className="w-full max-w-7xl mx-auto px-3 sm:px-6 pt-2">
-        <AiCoachNotification
-          profile={activeProfile}
-          history={history}
-          onLaunchChallenge={(gameType, stakeBpi) => {
-            setCognitiveChallengeTargetGame({ gameType, autoStart: true });
-            setIsCognitiveChallengeModalOpen(true);
-          }}
-        />
-      </div>
 
       {/* Main Game Stage Container */}
       <main
-        className={`flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 flex flex-col justify-start transition-all ${
-          currentTheme === 'playful'
-            ? 'font-sans rounded-3xl bg-white border-2 border-sky-100 shadow-xl shadow-sky-100/25 text-slate-800'
-            : currentTheme === 'highcontrast'
-            ? 'font-mono border-4 border-slate-950 bg-white text-black rounded-none my-2 shadow-[6px_6px_0px_0px_rgba(15,23,42,1)]'
-            : 'font-sans'
+        className={`flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 flex flex-col justify-start transition-colors ${
+          currentTheme === 'highcontrast' ? 'font-sans' : 'font-sans'
         }`}
       >
         <AnimatePresence mode="wait">
@@ -1129,199 +1176,138 @@ export default function App() {
               transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
               className="space-y-6"
             >
-              {/* Header Banner */}
-            <div
-              className={`p-5 rounded-2xl border transition-all ${
-                currentTheme === 'playful'
-                  ? 'bg-gradient-to-br from-sky-100 to-amber-50 border-sky-200 text-slate-800'
-                  : currentTheme === 'highcontrast'
-                  ? 'border-4 border-slate-950 bg-yellow-400 text-black'
-                  : 'bg-gradient-to-r from-blue-950/40 via-indigo-950/30 to-purple-950/40 border-blue-500/20 text-white'
-              }`}
-            >
-              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span
-                      className={`text-[10px] uppercase font-mono tracking-wider px-2 py-0.5 rounded-full font-bold ${
-                        currentTheme === 'highcontrast' ? 'bg-black text-yellow-400' : 'bg-blue-500/20 text-blue-300'
-                      }`}
-                    >
-                      4-Level Daily Progression
+              {/* Signature Midnight Indigo Hero Banner */}
+            <div className="p-6 sm:p-8 rounded-3xl bg-[#1E1B4B] text-white shadow-xl shadow-[#1E1B4B]/15 relative overflow-hidden">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 relative z-10">
+                <div className="space-y-2.5 max-w-xl">
+                  <div className="flex items-center gap-2.5 flex-wrap text-xs">
+                    <span className="font-bold tracking-wider uppercase text-[#F97360]">
+                      Daily Brain Fitness
                     </span>
-                    <span className="text-xs font-mono text-slate-400">
+                    <span className="text-white/30" aria-hidden="true">·</span>
+                    <span className="text-[#D6D4F0] font-medium">
                       Player: <strong className="text-white">{activeProfile?.name}</strong>
                     </span>
-
-                    {/* Daily Streaks Counter Badge */}
                     <DailyStreakBadge
                       streakDays={activeProfile?.streakDays || 5}
                       unlockedTodayLevel={unlockedTodayLevel}
                       lastCompletedDate={activeProfile?.lastCompletedDate}
+                      streakFreezeCount={activeProfile?.streakFreezeCount ?? 0}
+                      neuroCurrency={activeProfile?.neuroCurrency ?? 150}
+                      onBuyStreakFreeze={handleBuyStreakFreeze}
                       theme={currentTheme}
                     />
-
-                    {/* Cognitive Warmup Badge */}
-                    <button
-                      onClick={() => {
-                        triggerHaptic('tap');
-                        setIsWarmupModalOpen(true);
-                      }}
-                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1 font-mono transition-all border ${
-                        warmupCompletedTodayState
-                          ? 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20 hover:bg-emerald-500/20'
-                          : 'text-amber-400 bg-amber-500/10 border-amber-500/20 hover:bg-amber-500/20 animate-pulse'
-                      }`}
-                      title="Saccadic optokinetic eye-tracking warmup challenge"
-                    >
-                      {warmupCompletedTodayState ? '⚡ Warmup Done' : '⚠️ Warmup Pending'}
-                    </button>
                   </div>
-                  <h3
-                    className={`text-lg sm:text-xl font-black ${
-                      currentTheme === 'playful' ? 'text-sky-800' : currentTheme === 'highcontrast' ? 'text-slate-950' : 'text-white'
-                    }`}
-                  >
-                    Daily Circuit • 4 Stages
-                  </h3>
-                  <p
-                    className={`text-xs ${
-                      currentTheme === 'playful' ? 'text-slate-600' : currentTheme === 'highcontrast' ? 'text-black font-semibold' : 'text-slate-300'
-                    } leading-relaxed max-w-xl`}
-                  >
-                    Clear 15 challenges per stage (≥50% to advance). Earn Synaptic Gems and level up your BPI!
+
+                  <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white leading-tight">
+                    4-Stage Daily Circuit
+                  </h2>
+
+                  <div className="w-10 h-1 rounded-full bg-[#F97360]" />
+
+                  <p className="text-sm text-[#D6D4F0] leading-relaxed">
+                    Warm up focus, flex rule switching, push working memory, and finish with cooperative family play.
                   </p>
 
-                  {/* Plain-Language BPI Human Translation Layer */}
                   {(() => {
                     const plain = getBpiPlainLanguage(bpi, 695);
                     return (
-                      <div className="flex items-center gap-2 pt-1 flex-wrap text-xs">
-                        <span className="text-base">{plain.statusEmoji}</span>
-                        <span className="font-bold text-white font-mono">
-                          BPI {Math.round(bpi)} ({plain.tierName}):
+                      <div className="flex items-center gap-2 pt-1 flex-wrap text-xs text-[#D6D4F0]">
+                        <span className="font-bold text-white tabular-nums">
+                          BPI {Math.round(bpi)} ({plain.tierName})
                         </span>
-                        <span className="text-cyan-300 font-medium">"{plain.oneLiner}"</span>
+                        <span className="text-white/30" aria-hidden="true">·</span>
+                        <span>{plain.oneLiner}</span>
                       </div>
                     );
                   })()}
                 </div>
 
-                {/* Circular Progress Bar for 4 Daily Levels */}
-                <div className="flex items-center gap-3 bg-slate-900/90 border border-slate-800 p-3 rounded-2xl shadow-xl shrink-0 self-start md:self-auto">
-                  <div className="relative w-14 h-14 flex items-center justify-center shrink-0">
-                    <svg className="w-14 h-14 -rotate-90 transform" viewBox="0 0 48 48">
-                      {/* Background Circle */}
-                      <circle
-                        cx="24"
-                        cy="24"
-                        r="20"
-                        className="stroke-slate-800"
-                        strokeWidth="4"
-                        fill="transparent"
-                      />
-                      {/* Progress Fill */}
-                      <circle
-                        cx="24"
-                        cy="24"
-                        r="20"
-                        className="stroke-cyan-400 transition-all duration-700 ease-out"
-                        strokeWidth="4"
-                        strokeDasharray="125.66"
-                        strokeDashoffset={
-                          125.66 * (1 - Math.min(1, Math.max(0, unlockedTodayLevel - 1) / 4))
-                        }
-                        strokeLinecap="round"
-                        fill="transparent"
-                      />
-                    </svg>
-                    <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                      <span className="text-xs font-black font-mono text-cyan-300">
+                {/* Right: Circular Daily Ring + Primary Actions */}
+                <div className="flex flex-col sm:flex-row lg:flex-col items-start sm:items-center lg:items-end gap-4 shrink-0">
+                  <div className="flex items-center gap-3.5 bg-white/10 backdrop-blur-sm border border-white/15 px-4 py-3 rounded-2xl">
+                    <div className="relative w-14 h-14 flex items-center justify-center shrink-0">
+                      <svg className="w-14 h-14 -rotate-90 transform" viewBox="0 0 48 48">
+                        <circle cx="24" cy="24" r="20" stroke="rgba(255,255,255,0.18)" strokeWidth="4" fill="transparent" />
+                        <circle
+                          cx="24"
+                          cy="24"
+                          r="20"
+                          stroke="#F97360"
+                          strokeWidth="4"
+                          strokeDasharray="125.66"
+                          strokeDashoffset={125.66 * (1 - Math.min(1, Math.max(0, unlockedTodayLevel - 1) / 4))}
+                          strokeLinecap="round"
+                          fill="transparent"
+                          className="transition-all duration-700 ease-out"
+                        />
+                      </svg>
+                      <span className="absolute text-xs font-extrabold tabular-nums text-white">
                         {Math.round((Math.min(4, Math.max(0, unlockedTodayLevel - 1)) / 4) * 100)}%
                       </span>
                     </div>
+                    <div className="text-left space-y-0.5">
+                      <span className="text-[11px] font-semibold text-[#D6D4F0] block">Daily Progress</span>
+                      <span className="text-sm font-extrabold text-white tabular-nums block">
+                        {Math.min(4, Math.max(0, unlockedTodayLevel - 1))} / 4 Stages
+                      </span>
+                      <span className="text-[11px] text-[#FDE68A] font-semibold block">
+                        {unlockedTodayLevel > 4 ? 'Circuit Complete' : `Stage ${Math.min(4, unlockedTodayLevel)} Active`}
+                      </span>
+                    </div>
                   </div>
-                  <div className="text-left space-y-0.5">
-                    <span className="text-[10px] font-mono text-slate-400 font-bold uppercase tracking-wider block">
-                      Daily Completion
-                    </span>
-                    <span className="text-xs font-black text-white font-mono block">
-                      {Math.min(4, Math.max(0, unlockedTodayLevel - 1))} / 4 Levels Cleared
-                    </span>
-                    <span className="text-[9px] text-cyan-400 font-mono font-bold block">
-                      {unlockedTodayLevel > 4 ? '🎉 Goal Complete!' : `Level ${Math.min(4, unlockedTodayLevel)} Active`}
-                    </span>
+
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <button
+                      onClick={() => { triggerHaptic('tap'); setIsSessionSummaryOpen(true); }}
+                      className="px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                    >
+                      <Share2 className="w-3.5 h-3.5" />
+                      <span>Summary</span>
+                    </button>
+
+                    <button
+                      onClick={() => { triggerHaptic('tap'); setIsWarmupModalOpen(true); }}
+                      className="px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                    >
+                      <Activity className="w-3.5 h-3.5 text-[#6EE7B7]" />
+                      <span>{warmupCompletedTodayState ? 'Warmup Done' : 'Warmup (2m)'}</span>
+                    </button>
+
+                    <button
+                      onClick={() => {
+                        triggerHaptic('tap');
+                        let targetGame: 'stroop' | 'taskswitcher' | 'taskmatrix' | 'coop' = 'stroop';
+                        if (unlockedTodayLevel === 2) targetGame = 'taskswitcher';
+                        else if (unlockedTodayLevel === 3) targetGame = 'taskmatrix';
+                        else if (unlockedTodayLevel >= 4) targetGame = 'coop';
+
+                        if (!warmupCompletedTodayState) {
+                          setPendingGameLaunch({ tab: 'arcade', game: targetGame });
+                          setIsWarmupModalOpen(true);
+                          return;
+                        }
+                        launchGameInArena(targetGame);
+                      }}
+                      className="px-5 py-2.5 rounded-xl bg-[#635BFF] hover:bg-[#7A73FF] text-white font-extrabold text-xs transition-colors shadow-lg cursor-pointer whitespace-nowrap flex items-center gap-1.5"
+                    >
+                      <Play className="w-3.5 h-3.5 fill-current" />
+                      <span>Start Stage {Math.min(4, unlockedTodayLevel)}</span>
+                    </button>
                   </div>
-                </div>
-
-                <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap shrink-0">
-                  <button
-                    onClick={() => {
-                      triggerHaptic('tap');
-                      setIsSessionSummaryOpen(true);
-                    }}
-                    className="px-3.5 py-3 rounded-xl bg-slate-900/80 hover:bg-slate-850 border border-slate-700 text-slate-300 hover:text-white text-xs font-mono font-bold transition-all flex items-center gap-1.5 cursor-pointer"
-                    title="Export or print clinical performance report card"
-                  >
-                    <Share2 className="w-3.5 h-3.5 text-cyan-400" />
-                    <span className="hidden sm:inline">Export Card</span>
-                  </button>
-
-                  <button
-                    onClick={() => {
-                      triggerHaptic('tap');
-                      setIsGuidedFirstSessionOpen(true);
-                    }}
-                    className="px-3.5 py-3 rounded-xl bg-slate-900/80 hover:bg-slate-850 border border-cyan-500/40 text-cyan-300 hover:text-cyan-200 text-xs font-mono font-bold transition-all flex items-center gap-1.5 cursor-pointer"
-                    title="60-second guided single-game calibration onboarding"
-                  >
-                    <Sparkles className="w-3.5 h-3.5 text-cyan-400 animate-pulse" />
-                    <span className="hidden sm:inline">Calibrate (60s)</span>
-                  </button>
-
-                  <button
-                    onClick={() => {
-                      triggerHaptic('tap');
-                      setIsWarmupModalOpen(true);
-                    }}
-                    className="px-3.5 py-3 rounded-xl bg-slate-900/80 hover:bg-slate-850 border border-emerald-500/30 text-emerald-300 hover:text-emerald-200 text-xs font-mono font-bold transition-all flex items-center gap-1.5 cursor-pointer"
-                    title="2-minute visual-motor cognitive warmup activity"
-                  >
-                    <Activity className="w-3.5 h-3.5 text-emerald-400 animate-pulse" />
-                    <span className="hidden sm:inline">Warmup (2m)</span>
-                  </button>
-
-                  <button
-                    onClick={() => {
-                      triggerHaptic('tap');
-                      // Pick target game based on unlocked today level
-                      let targetGame: 'stroop' | 'taskswitcher' | 'taskmatrix' | 'coop' = 'stroop';
-                      if (unlockedTodayLevel === 2) targetGame = 'taskswitcher';
-                      else if (unlockedTodayLevel === 3) targetGame = 'taskmatrix';
-                      else if (unlockedTodayLevel >= 4) targetGame = 'coop';
-
-                      if (!warmupCompletedTodayState) {
-                        setPendingGameLaunch({ tab: 'arcade', game: targetGame });
-                        setIsWarmupModalOpen(true);
-                        return;
-                      }
-
-                      setActiveAppTab('arcade');
-                      setActiveGame(targetGame);
-                    }}
-                    className={`px-5 py-3 rounded-xl font-black text-xs uppercase tracking-wider transition-all shadow-md cursor-pointer shrink-0 ${
-                      currentTheme === 'playful'
-                        ? 'bg-sky-600 hover:bg-sky-500 text-white animate-bounce'
-                        : currentTheme === 'highcontrast'
-                        ? 'bg-black text-yellow-400 border-2 border-yellow-400'
-                        : 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white'
-                    }`}
-                  >
-                    Continue Level {Math.min(4, unlockedTodayLevel)} 🚀
-                  </button>
                 </div>
               </div>
             </div>
+
+            {/* Target Focus (AI Coach) comes immediately after Daily Brain Fitness */}
+            <AiCoachNotification
+              profile={activeProfile}
+              history={history}
+              onLaunchChallenge={(gameType) => {
+                setCognitiveChallengeTargetGame({ gameType, autoStart: true });
+                setIsCognitiveChallengeModalOpen(true);
+              }}
+            />
 
             {/* Daily Cognitive Training Budget Gauge */}
             <DailyCognitiveBudgetGauge
@@ -1330,279 +1316,164 @@ export default function App() {
               onOpenFocusReset={() => setIsFocusResetModalOpen(true)}
             />
 
-            {/* 4 LEVELS IN TODAY'S TASK */}
-            <div className="space-y-3.5">
-              <div className="flex items-center justify-between">
-                <h4
-                  className={`font-bold text-sm uppercase tracking-wider font-mono ${
-                    currentTheme === 'playful' ? 'text-sky-700' : currentTheme === 'highcontrast' ? 'text-black' : 'text-slate-300'
-                  }`}
-                >
-                  Sequential Daily Levels (4 Tasks)
-                </h4>
-                <span className="text-[11px] font-mono text-indigo-400">
-                  {unlockedTodayLevel > 4 ? 'All 4 Levels Completed! 🎉' : `Unlocked: Level ${unlockedTodayLevel} of 4`}
+            {/* 4-STAGE DAILY CIRCUIT (2 per row on mobile/tablet, 4 on desktop) */}
+            <div className="space-y-4">
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <div>
+                  <h4 className="font-extrabold text-lg text-[#1E1B4B]">4-Stage Daily Circuit</h4>
+                  <p className="text-xs text-[#5C5B7A]">A clear progression path from focus warmup to cooperative family play.</p>
+                </div>
+                <span className="text-xs font-bold text-[#635BFF] tabular-nums">
+                  {unlockedTodayLevel > 4 ? 'All 4 Stages Cleared' : `Stage ${unlockedTodayLevel} of 4 Active`}
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                
-                {/* LEVEL 1: Stroop Focus */}
-                <div
-                  className={`p-4.5 rounded-2xl border transition-all flex flex-col justify-between space-y-3 ${
-                    currentTheme === 'highcontrast'
-                      ? 'border-4 border-slate-950 bg-white text-black'
-                      : 'bg-slate-950 border-slate-800'
-                  }`}
-                >
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-mono uppercase font-black text-emerald-400 flex items-center gap-1">
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        <span>Level 1 • Focus</span>
-                      </span>
-                      {activeProfile?.levelScores?.['1']?.passed && (
-                        <span className="text-[10px] font-bold text-amber-400 font-mono">
-                          {activeProfile.levelScores['1'].score} pts
-                        </span>
-                      )}
-                    </div>
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                {[
+                  {
+                    stage: 1,
+                    id: 'stroop' as const,
+                    title: 'Focus',
+                    subtitle: 'Stroop Interference',
+                    desc: '15 fast ink-color trials to warm up selective attention.',
+                  },
+                  {
+                    stage: 2,
+                    id: 'taskswitcher' as const,
+                    title: 'Flexibility',
+                    subtitle: 'Task Switcher',
+                    desc: '15 dynamic rule-flip trials for mental agility.',
+                  },
+                  {
+                    stage: 3,
+                    id: 'taskmatrix' as const,
+                    title: 'Working Memory',
+                    subtitle: 'Task Matrix',
+                    desc: 'Dual-task logic gates that build operation span.',
+                  },
+                  {
+                    stage: 4,
+                    id: 'coop' as const,
+                    title: 'Duo Co-op',
+                    subtitle: 'Parent-Child Sync',
+                    desc: 'Two-player cooperative brain play on one screen.',
+                  },
+                ].map((item) => {
+                  const isUnlocked = unlockedTodayLevel >= item.stage;
+                  const isActiveStage = unlockedTodayLevel === item.stage;
+                  const isDone = activeProfile?.levelScores?.[String(item.stage)]?.passed;
 
-                    <div className="flex items-center justify-between">
-                      <h5 className="text-sm font-bold text-white">Stroop Interference</h5>
-                      <button
-                        onClick={() => setWhyThisGameId('stroop')}
-                        className="px-2 py-0.5 rounded-lg bg-slate-900 hover:bg-slate-850 border border-slate-800 text-[10px] font-mono text-cyan-400 flex items-center gap-1 cursor-pointer"
-                        title="Neuroscience paradigm & transfer skills"
-                      >
-                        <HelpCircle className="w-3 h-3" />
-                        <span>Why?</span>
-                      </button>
-                    </div>
-                    <p className="text-[11px] text-slate-400 leading-normal">
-                      15 fast ink-color discrimination trials. Establish attentional baseline.
-                    </p>
-                  </div>
-
-                  <button
-                    onClick={() => {
-                      triggerHaptic('tap');
-                      if (!warmupCompletedTodayState) {
-                        setPendingGameLaunch({ tab: 'arcade', game: 'stroop' });
-                        setIsWarmupModalOpen(true);
-                        return;
-                      }
-                      setActiveAppTab('arcade');
-                      setActiveGame('stroop');
-                    }}
-                    className="w-full py-2.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold rounded-xl transition-all shadow cursor-pointer uppercase flex items-center justify-center gap-1.5"
-                  >
-                    <Play className="w-3.5 h-3.5 fill-current" />
-                    <span>{activeProfile?.levelScores?.['1'] ? 'Replay Level 1' : 'Play Level 1'}</span>
-                  </button>
-                </div>
-
-                {/* LEVEL 2: Task Switcher */}
-                <div
-                  className={`p-4.5 rounded-2xl border transition-all flex flex-col justify-between space-y-3 ${
-                    unlockedTodayLevel >= 2
-                      ? 'bg-slate-950 border-indigo-500/50 shadow-lg shadow-indigo-500/5'
-                      : 'bg-slate-950/60 border-slate-850 opacity-60'
-                  }`}
-                >
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className={`text-[10px] font-mono uppercase font-black flex items-center gap-1 ${
-                        unlockedTodayLevel >= 2 ? 'text-indigo-400' : 'text-slate-500'
-                      }`}>
-                        {unlockedTodayLevel >= 2 ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
-                        <span>Level 2 • Flexibility</span>
-                      </span>
-                      {activeProfile?.levelScores?.['2']?.passed && (
-                        <span className="text-[10px] font-bold text-amber-400 font-mono">
-                          {activeProfile.levelScores['2'].score} pts
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="flex items-center justify-between">
-                      <h5 className="text-sm font-bold text-white">Task Switcher</h5>
-                      <button
-                        onClick={() => setWhyThisGameId('taskswitcher')}
-                        className="px-2 py-0.5 rounded-lg bg-slate-900 hover:bg-slate-850 border border-slate-800 text-[10px] font-mono text-cyan-400 flex items-center gap-1 cursor-pointer"
-                        title="Neuroscience paradigm & transfer skills"
-                      >
-                        <HelpCircle className="w-3 h-3" />
-                        <span>Why?</span>
-                      </button>
-                    </div>
-                    <p className="text-[11px] text-slate-400 leading-normal">
-                      15 dynamic set-shifting trials with active countdown timer.
-                    </p>
-                  </div>
-
-                  {unlockedTodayLevel >= 2 ? (
-                    <button
-                      onClick={() => {
-                        triggerHaptic('tap');
-                        if (!warmupCompletedTodayState) {
-                          setPendingGameLaunch({ tab: 'arcade', game: 'taskswitcher' });
-                          setIsWarmupModalOpen(true);
-                          return;
-                        }
-                        setActiveAppTab('arcade');
-                        setActiveGame('taskswitcher');
-                      }}
-                      className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black rounded-xl transition-all shadow cursor-pointer uppercase flex items-center justify-center gap-1.5"
+                  return (
+                    <div
+                      key={item.stage}
+                      className={`p-3.5 sm:p-5 rounded-2xl sm:rounded-3xl transition-all flex flex-col justify-between gap-3 border ${
+                        isActiveStage
+                          ? 'bg-[#635BFF] border-[#635BFF] text-white shadow-lg shadow-[#635BFF]/20'
+                          : isUnlocked
+                          ? 'bg-white border-[#E8E8F0] text-[#1E1B4B] shadow-sm'
+                          : 'bg-[#F8F8FC] border-[#E8E8F0] text-[#7C7B99]'
+                      }`}
                     >
-                      <Play className="w-3.5 h-3.5 fill-current" />
-                      <span>{activeProfile?.levelScores?.['2'] ? 'Replay Level 2' : 'Play Level 2 ➔'}</span>
-                    </button>
-                  ) : (
-                    <div className="w-full py-2.5 bg-slate-900 border border-slate-800 text-slate-500 text-[11px] font-mono font-bold rounded-xl text-center uppercase">
-                      🔒 Pass Level 1 (50%)
-                    </div>
-                  )}
-                </div>
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between gap-1.5 flex-wrap">
+                          <span
+                            className={`text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider ${
+                              isActiveStage
+                                ? 'text-white/90'
+                                : isDone || isUnlocked
+                                ? 'text-[#059669]'
+                                : 'text-[#7C7B99]'
+                            }`}
+                          >
+                            Stage {item.stage}
+                            {isActiveStage ? ' · Active' : ''}
+                          </span>
+                          {isDone && (
+                            <span className={`text-[10px] font-bold tabular-nums ${isActiveStage ? 'text-[#FDE68A]' : 'text-[#059669]'}`}>
+                              {activeProfile.levelScores[String(item.stage)].score} pts
+                            </span>
+                          )}
+                        </div>
 
-                {/* LEVEL 3: Task Matrix */}
-                <div
-                  className={`p-4.5 rounded-2xl border transition-all flex flex-col justify-between space-y-3 ${
-                    unlockedTodayLevel >= 3
-                      ? 'bg-slate-950 border-cyan-500/50 shadow-lg shadow-cyan-500/5'
-                      : 'bg-slate-950/60 border-slate-850 opacity-60'
-                  }`}
-                >
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className={`text-[10px] font-mono uppercase font-black flex items-center gap-1 ${
-                        unlockedTodayLevel >= 3 ? 'text-cyan-400' : 'text-slate-500'
-                      }`}>
-                        {unlockedTodayLevel >= 3 ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
-                        <span>Level 3 • Working Memory</span>
-                      </span>
-                      {activeProfile?.levelScores?.['3']?.passed && (
-                        <span className="text-[10px] font-bold text-amber-400 font-mono">
-                          {activeProfile.levelScores['3'].score} pts
-                        </span>
-                      )}
-                    </div>
+                        <h5 className={`text-sm sm:text-lg font-extrabold tracking-tight leading-snug ${isActiveStage ? 'text-white' : isUnlocked ? 'text-[#1E1B4B]' : 'text-[#5C5B7A]'}`}>
+                          {item.title}
+                        </h5>
+                        <p className={`text-[11px] sm:text-xs font-semibold truncate ${isActiveStage ? 'text-white/85' : 'text-[#5C5B7A]'}`}>
+                          {item.subtitle}
+                        </p>
+                      </div>
 
-                    <div className="flex items-center justify-between">
-                      <h5 className="text-sm font-bold text-white">Task Matrix</h5>
-                      <button
-                        onClick={() => setWhyThisGameId('taskmatrix')}
-                        className="px-2 py-0.5 rounded-lg bg-slate-900 hover:bg-slate-850 border border-slate-800 text-[10px] font-mono text-cyan-400 flex items-center gap-1 cursor-pointer"
-                        title="Neuroscience paradigm & transfer skills"
-                      >
-                        <HelpCircle className="w-3 h-3" />
-                        <span>Why?</span>
-                      </button>
+                      <div className="flex items-center gap-1.5 pt-1">
+                        {isUnlocked ? (
+                          <button
+                            onClick={() => {
+                              triggerHaptic('tap');
+                              if (!warmupCompletedTodayState) {
+                                setPendingGameLaunch({ tab: 'arcade', game: item.id });
+                                setIsWarmupModalOpen(true);
+                                return;
+                              }
+                              launchGameInArena(item.id);
+                            }}
+                            className={`flex-1 py-2 px-2.5 rounded-xl font-bold text-[11px] sm:text-xs transition-colors flex items-center justify-center gap-1 cursor-pointer ${
+                              isActiveStage
+                                ? 'bg-white text-[#635BFF] hover:bg-[#FAF9F5]'
+                                : 'bg-[#EFEBFF] text-[#4C1D95] hover:bg-[#E1DAFF]'
+                            }`}
+                          >
+                            <Play className="w-3 h-3 fill-current" />
+                            <span>{isDone ? 'Replay' : 'Play'}</span>
+                          </button>
+                        ) : (
+                          <div className="flex-1 py-2 px-2 rounded-xl bg-white/70 border border-[#E8E8F0] text-[#7C7B99] text-[10px] sm:text-xs font-semibold text-center flex items-center justify-center gap-1 truncate">
+                            <Lock className="w-3 h-3 shrink-0" />
+                            <span className="truncate">Stage {item.stage - 1}</span>
+                          </div>
+                        )}
+                        <button
+                          onClick={() => setWhyThisGameId(item.id)}
+                          className={`p-2 rounded-xl transition-colors cursor-pointer shrink-0 ${
+                            isActiveStage
+                              ? 'bg-white/15 hover:bg-white/25 text-white'
+                              : 'bg-[#FAF9F5] hover:bg-[#EFEBFF] text-[#5C5B7A]'
+                          }`}
+                          title="Why this game?"
+                        >
+                          <HelpCircle className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                        </button>
+                      </div>
                     </div>
-                    <p className="text-[11px] text-slate-400 leading-normal">
-                      Complex dual-task operation span interleaving logical gates.
-                    </p>
-                  </div>
-
-                  {unlockedTodayLevel >= 3 ? (
-                    <button
-                      onClick={() => {
-                        triggerHaptic('tap');
-                        if (!warmupCompletedTodayState) {
-                          setPendingGameLaunch({ tab: 'arcade', game: 'taskmatrix' });
-                          setIsWarmupModalOpen(true);
-                          return;
-                        }
-                        setActiveAppTab('arcade');
-                        setActiveGame('taskmatrix');
-                      }}
-                      className="w-full py-2.5 bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-black rounded-xl transition-all shadow cursor-pointer uppercase flex items-center justify-center gap-1.5"
-                    >
-                      <Play className="w-3.5 h-3.5 fill-current" />
-                      <span>{activeProfile?.levelScores?.['3'] ? 'Replay Level 3' : 'Play Level 3 ➔'}</span>
-                    </button>
-                  ) : (
-                    <div className="w-full py-2.5 bg-slate-900 border border-slate-800 text-slate-500 text-[11px] font-mono font-bold rounded-xl text-center uppercase">
-                      🔒 Pass Level 2 (50%)
-                    </div>
-                  )}
-                </div>
-
-                {/* LEVEL 4: Parent & Child Co-Op */}
-                <div
-                  className={`p-4.5 rounded-2xl border transition-all flex flex-col justify-between space-y-3 ${
-                    unlockedTodayLevel >= 4
-                      ? 'bg-pink-950/20 border-pink-500/50 shadow-lg shadow-pink-500/10'
-                      : 'bg-slate-950/60 border-slate-850 opacity-60'
-                  }`}
-                >
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className={`text-[10px] font-mono uppercase font-black flex items-center gap-1 ${
-                        unlockedTodayLevel >= 4 ? 'text-pink-400' : 'text-slate-500'
-                      }`}>
-                        {unlockedTodayLevel >= 4 ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
-                        <span>Level 4 • Duo Co-Op 🤝</span>
-                      </span>
-                    </div>
-
-                    <div className="flex items-center justify-between">
-                      <h5 className="text-sm font-bold text-white">Parent &amp; Child Duo Sync</h5>
-                      <button
-                        onClick={() => setWhyThisGameId('coop')}
-                        className="px-2 py-0.5 rounded-lg bg-slate-900 hover:bg-slate-850 border border-slate-800 text-[10px] font-mono text-cyan-400 flex items-center gap-1 cursor-pointer"
-                        title="Neuroscience paradigm & transfer skills"
-                      >
-                        <HelpCircle className="w-3 h-3" />
-                        <span>Why?</span>
-                      </button>
-                    </div>
-                    <p className="text-[11px] text-slate-400 leading-normal">
-                      Two-player cooperative brain challenge on one screen.
-                    </p>
-                  </div>
-
-                  {unlockedTodayLevel >= 4 ? (
-                    <button
-                      onClick={() => {
-                        triggerHaptic('tap');
-                        if (!warmupCompletedTodayState) {
-                          setPendingGameLaunch({ tab: 'arcade', game: 'coop' });
-                          setIsWarmupModalOpen(true);
-                          return;
-                        }
-                        setActiveAppTab('arcade');
-                        setActiveGame('coop');
-                      }}
-                      className="w-full py-2.5 bg-gradient-to-r from-pink-600 to-indigo-600 hover:from-pink-500 hover:to-indigo-500 text-white text-xs font-black rounded-xl transition-all shadow cursor-pointer uppercase flex items-center justify-center gap-1.5"
-                    >
-                      <Play className="w-3.5 h-3.5 fill-current" />
-                      <span>Launch Co-Op ➔</span>
-                    </button>
-                  ) : (
-                    <div className="w-full py-2.5 bg-slate-900 border border-slate-800 text-slate-500 text-[11px] font-mono font-bold rounded-xl text-center uppercase">
-                      🔒 Pass Level 3 (50%)
-                    </div>
-                  )}
-                </div>
-
+                  );
+                })}
               </div>
             </div>
 
-            {/* Micro-break Physical & Cognitive Wellness tip */}
-            <div className="p-4 bg-slate-900/60 rounded-2xl border border-slate-800 text-xs text-slate-300 flex items-start gap-3">
-              <span className="text-lg">🧘</span>
-              <div className="space-y-0.5">
-                <span className="font-bold text-white block">Micro-Break Neuro-Enhancement Tip:</span>
-                <p className="text-[11px] text-slate-400 leading-relaxed">
-                  After finishing 15 questions, rest your gaze on an object 20 feet away for 20 seconds. This relaxes your ciliary eye muscles and resets cognitive fatigue.
-                </p>
+            {/* Dedicated 4-Step Game Arena Flow (Matches PDF Slide 7) */}
+            <div className="space-y-3">
+              <h4 className="font-extrabold text-sm text-[#1E1B4B]">How Every Module Flows</h4>
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="p-4 rounded-2xl bg-[#FFF2F0] space-y-1">
+                  <span className="text-xs font-extrabold text-[#9A3412] block">1. Briefing</span>
+                  <p className="text-xs text-[#5C5B7A]">Select difficulty and preview BPI reward.</p>
+                </div>
+                <div className="p-4 rounded-2xl bg-[#EFEBFF] space-y-1">
+                  <span className="text-xs font-extrabold text-[#3730A3] block">2. Active Play</span>
+                  <p className="text-xs text-[#5C5B7A]">Live score, streak, and smooth timers.</p>
+                </div>
+                <div className="p-4 rounded-2xl bg-[#FEF3C7] space-y-1">
+                  <span className="text-xs font-extrabold text-[#92400E] block">3. Pause &amp; Help</span>
+                  <p className="text-xs text-[#5C5B7A]">Instant How-to-Play overlay anytime.</p>
+                </div>
+                <div className="p-4 rounded-2xl bg-[#D1FAE5] space-y-1">
+                  <span className="text-xs font-extrabold text-[#065F46] block">4. Summary</span>
+                  <p className="text-xs text-[#5C5B7A]">Accuracy, max streak, and BPI delta.</p>
+                </div>
               </div>
             </div>
             </motion.div>
           )}
 
-          {/* ROADMAP TAB: Lifespan Growth Progression Tree */}
+          {/* ROADMAP TAB: Cognitive Quest Map */}
           {activeAppTab === 'roadmap' && (
             <motion.div
               key="roadmap"
@@ -1612,50 +1483,6 @@ export default function App() {
               transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
               className="space-y-4"
             >
-              {/* Personalized Brain Development Roadmap & Growth Path Card */}
-              <div className="bg-gradient-to-r from-indigo-950/80 via-slate-900 to-cyan-950/80 border border-indigo-500/40 rounded-3xl p-5 text-white shadow-xl relative overflow-hidden">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="flex items-start gap-3.5">
-                    <div className="p-3 rounded-2xl bg-indigo-600/30 text-indigo-400 border border-indigo-500/30 shrink-0">
-                      <Compass className="w-6 h-6 animate-pulse" />
-                    </div>
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-[10px] font-mono uppercase px-2.5 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 font-bold">
-                          Personalized Brain Development Path
-                        </span>
-                        {activeProfile?.iqAssessment ? (
-                          <span className="text-[10px] font-mono text-cyan-300 font-bold">
-                            Diagnostic IQ: {activeProfile.iqAssessment.score} • Calibrated BPI: {activeProfile.iqAssessment.bpi}
-                          </span>
-                        ) : (
-                          <span className="text-[10px] font-mono text-amber-300 font-bold">
-                            Intake Assessment Pending
-                          </span>
-                        )}
-                      </div>
-                      <h4 className="text-sm font-bold text-white">
-                        {activeProfile?.iqAssessment?.primaryFocus || 'Targeting Core Frontal-Striatal & Executive Foundations'}
-                      </h4>
-                      <p className="text-xs text-slate-300 leading-relaxed max-w-xl">
-                        Dynamic difficulty calibration across all 14 games rises sequentially through 4 segments and 12 levels to avoid repetitive plateaus and maximize individual neuroplastic transfer.
-                      </p>
-                    </div>
-                  </div>
-
-                  <button
-                    onClick={() => {
-                      triggerHaptic('tap');
-                      setIsOnboardingAssessmentOpen(true);
-                    }}
-                    className="px-4 py-2.5 rounded-2xl bg-gradient-to-r from-cyan-400 via-blue-500 to-indigo-600 hover:from-cyan-300 hover:to-indigo-500 text-white font-black text-xs uppercase tracking-wider shadow-lg shadow-cyan-500/20 cursor-pointer shrink-0 transition-all active:scale-95 flex items-center gap-2"
-                  >
-                    <Sparkles className="w-4 h-4" />
-                    <span>{activeProfile?.iqAssessment ? 'Recalibrate IQ & Roadmap' : 'Take Diagnostic Intake Assessment'}</span>
-                  </button>
-                </div>
-              </div>
-
               <BrainRoadmap
                 currentBPI={bpi}
                 currentTier={tier}
@@ -1667,7 +1494,17 @@ export default function App() {
                 }}
                 cognitiveIndex={profile?.cognitiveIndex || progress?.cognitiveIndex}
                 activeProfileName={activeProfile?.name}
+                activeProfile={activeProfile}
+                unlockedTodayLevel={unlockedTodayLevel}
                 onOpenMultiUserModal={() => setIsMultiUserModalOpen(true)}
+                onOpenOnboardingAssessment={() => {
+                  triggerHaptic('tap');
+                  setIsOnboardingAssessmentOpen(true);
+                }}
+                onLaunchGame={(gameId) => {
+                  launchGameInArena(gameId);
+                }}
+                onClaimZoneReward={handleClaimZoneReward}
               />
             </motion.div>
           )}
@@ -1682,41 +1519,34 @@ export default function App() {
               transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
               className="space-y-6"
             >
-              {/* Top Switcher: Free-Play Modules vs Household Arcade Duels */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-3">
+              {/* Clean Library Header: Games vs Duels */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E8E8F0] pb-4">
               <div>
-                <h3 className="text-lg font-black text-white">Arcade Hub &amp; Duels</h3>
-                <p className="text-xs text-slate-400">Launch any cognitive module or challenge household profiles to 1-round duels</p>
+                <h3 className="text-2xl font-extrabold text-[#1E1B4B] tracking-tight">Library</h3>
+                <p className="text-sm text-[#5C5B7A]">Browse games by category or jump into a household duel.</p>
               </div>
 
-              {/* Sub-tab Switcher */}
-              <div className="flex items-center gap-1.5 bg-slate-900/90 p-1 rounded-xl border border-slate-800 shrink-0">
+              <div className="flex items-center gap-1 bg-white p-1 rounded-xl border border-[#E8E8F0] shrink-0 shadow-sm">
                 <button
-                  onClick={() => {
-                    triggerHaptic('tap');
-                    setArcadeSubTab('games');
-                  }}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  onClick={() => { triggerHaptic('tap'); setArcadeSubTab('games'); }}
+                  className={`px-4 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
                     arcadeSubTab === 'games'
-                      ? 'bg-blue-600 text-white shadow-md'
-                      : 'text-slate-400 hover:text-white'
+                      ? 'bg-[#635BFF] text-white'
+                      : 'text-[#5C5B7A] hover:text-[#1E1B4B]'
                   }`}
                 >
-                  🎮 All Games (14)
+                  Games ({ALL_GAMES_CATALOG.length})
                 </button>
                 <button
-                  onClick={() => {
-                    triggerHaptic('tap');
-                    setArcadeSubTab('duels');
-                  }}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                  onClick={() => { triggerHaptic('tap'); setArcadeSubTab('duels'); }}
+                  className={`px-4 py-2 rounded-lg text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                     arcadeSubTab === 'duels'
-                      ? 'bg-amber-500 text-slate-950 font-black shadow-md'
-                      : 'text-slate-400 hover:text-white'
+                      ? 'bg-[#F97360] text-white'
+                      : 'text-[#5C5B7A] hover:text-[#1E1B4B]'
                   }`}
                 >
                   <Swords className="w-3.5 h-3.5" />
-                  <span>Arcade Duel ⚔️</span>
+                  <span>Duels</span>
                 </button>
               </div>
             </div>
@@ -1728,52 +1558,69 @@ export default function App() {
                 profiles={profiles}
                 onSwitchProfile={handleSelectProfile}
                 onLaunchGame={(gameId) => {
-                  setActiveGame(gameId as any);
-                  setArcadeSubTab('games');
+                  launchGameInArena(gameId);
                 }}
                 theme={currentTheme}
               />
             )}
 
-            {/* GAMES VIEW */}
+            {/* GAMES VIEW: Searchable, Sortable & Categorized */}
             {arcadeSubTab === 'games' && (
               <>
-                {/* 14 COGNITIVE TRAINING GAMES LIST & FILTER CATALOG */}
-                <div className="bg-slate-950 border border-slate-850 rounded-3xl p-4 sm:p-6 space-y-4 shadow-xl">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800/80 pb-4">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="p-1 rounded-lg bg-blue-500/10 text-cyan-400 border border-blue-500/20 font-mono text-xs font-bold">
-                          14 GAMES
-                        </span>
-                        <h4 className="text-base sm:text-lg font-black text-white">
-                          Cognitive Training Modules Library
-                        </h4>
-                      </div>
-                      <p className="text-xs text-slate-400 mt-1">
-                        Select any evidence-based game module below to train targeted cortical networks and measure real-time psychometrics.
-                      </p>
+                <div className="space-y-5">
+                  {/* Search + Sort Bar */}
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+                    <div className="relative flex-1">
+                      <Search className="w-4 h-4 text-[#7C7B99] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={librarySearch}
+                        onChange={(e) => setLibrarySearch(e.target.value)}
+                        placeholder="Search games by name, skill, or brain area..."
+                        className="w-full pl-10 pr-9 py-2.5 rounded-xl bg-white border border-[#E8E8F0] focus:border-[#635BFF] focus:outline-none text-xs sm:text-sm text-[#1E1B4B] placeholder:text-[#7C7B99] shadow-sm transition-colors"
+                      />
+                      {librarySearch && (
+                        <button
+                          onClick={() => setLibrarySearch('')}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg hover:bg-[#FAF9F5] text-[#7C7B99] hover:text-[#1E1B4B] cursor-pointer"
+                          aria-label="Clear search"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
 
-                    {/* Currently selected game badge */}
-                    <div className="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 shrink-0 flex items-center gap-2">
-                      <span className="text-[10px] font-mono text-slate-400 uppercase font-bold">Loaded:</span>
-                      <span className="text-xs font-mono font-black text-cyan-400">
-                        {ALL_GAMES_CATALOG.find((g) => g.id === activeGame)?.name || activeGame.toUpperCase()}
-                      </span>
+                    <div className="flex items-center gap-1 bg-white p-1 rounded-xl border border-[#E8E8F0] shadow-sm shrink-0">
+                      {([
+                        { id: 'category', label: 'Category' },
+                        { id: 'weakest', label: 'Weakest First' },
+                        { id: 'recent', label: 'Recent' },
+                      ] as const).map((opt) => (
+                        <button
+                          key={opt.id}
+                          onClick={() => { triggerHaptic('tap'); setLibrarySort(opt.id); }}
+                          className={`px-3 py-1.5 rounded-lg text-[11px] font-bold whitespace-nowrap transition-colors cursor-pointer ${
+                            librarySort === opt.id
+                              ? 'bg-[#635BFF] text-white'
+                              : 'text-[#5C5B7A] hover:text-[#1E1B4B]'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
                     </div>
                   </div>
 
-                  {/* Domain Category Filter Tabs */}
-                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1">
+                  {/* Category Filter Tabs */}
+                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
                     {[
-                      { id: 'all', label: '🎮 All Games (14)' },
-                      { id: 'executive', label: '⚡ Executive & Stroop (3)' },
-                      { id: 'memory', label: '🧠 Working Memory (3)' },
-                      { id: 'speed', label: '👁️ Processing Speed (2)' },
-                      { id: 'reasoning', label: '🧩 Fluid Reasoning (2)' },
-                      { id: 'visuospatial', label: '📐 Visuospatial (1)' },
-                      { id: 'social_junior', label: '🤝 Duo & Junior (2)' },
+                      { id: 'all', label: 'All Categories' },
+                      { id: 'executive', label: 'Executive & Focus' },
+                      { id: 'memory', label: 'Working Memory' },
+                      { id: 'speed', label: 'Speed & Sensory' },
+                      { id: 'reasoning', label: 'Logic & Reasoning' },
+                      { id: 'visuospatial', label: 'Visuospatial' },
+                      { id: 'social_junior', label: 'Family & Kids' },
                     ].map((cat) => (
                       <button
                         key={cat.id}
@@ -1781,10 +1628,10 @@ export default function App() {
                           triggerHaptic('tap');
                           setGamesListFilter(cat.id as any);
                         }}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-mono font-bold whitespace-nowrap transition-all border cursor-pointer ${
+                        className={`px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
                           gamesListFilter === cat.id
-                            ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white border-blue-400 shadow-md'
-                            : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:text-white'
+                            ? 'bg-[#1E1B4B] text-white'
+                            : 'bg-white border border-[#E8E8F0] text-[#5C5B7A] hover:bg-[#EFEBFF] hover:text-[#4C1D95]'
                         }`}
                       >
                         {cat.label}
@@ -1792,119 +1639,218 @@ export default function App() {
                     ))}
                   </div>
 
-                  {/* 14 Games Grid Cards */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 pt-2">
-                    {ALL_GAMES_CATALOG.filter((g) => gamesListFilter === 'all' || g.category === gamesListFilter).map((game) => {
+                  {/* Categorized or Sorted Game Cards */}
+                  {(() => {
+                    const CATEGORIES: Array<{
+                      id: 'executive' | 'memory' | 'speed' | 'reasoning' | 'visuospatial' | 'social_junior';
+                      title: string;
+                      chip: string;
+                    }> = [
+                      { id: 'executive', title: 'Executive Function & Focus', chip: 'bg-[#FFF2F0] text-[#9A3412]' },
+                      { id: 'memory', title: 'Working Memory', chip: 'bg-[#EFEBFF] text-[#4C1D95]' },
+                      { id: 'speed', title: 'Processing Speed & Sensory', chip: 'bg-[#E0F2FE] text-[#075985]' },
+                      { id: 'reasoning', title: 'Fluid Logic & Reasoning', chip: 'bg-[#D1FAE5] text-[#065F46]' },
+                      { id: 'visuospatial', title: 'Visuospatial', chip: 'bg-[#ECFEFF] text-[#155E75]' },
+                      { id: 'social_junior', title: 'Family Co-op & Kids', chip: 'bg-[#FEF3C7] text-[#92400E]' },
+                    ];
+
+                    const categoryMap = new Map(CATEGORIES.map((c) => [c.id, c]));
+                    const q = librarySearch.trim().toLowerCase();
+
+                    const filteredGames = ALL_GAMES_CATALOG.filter((g) => {
+                      const matchesCat = gamesListFilter === 'all' || g.category === gamesListFilter;
+                      if (!matchesCat) return false;
+                      if (!q) return true;
+                      return (
+                        g.name.toLowerCase().includes(q) ||
+                        g.desc.toLowerCase().includes(q) ||
+                        g.domain.toLowerCase().includes(q) ||
+                        g.badge.toLowerCase().includes(q) ||
+                        g.region.toLowerCase().includes(q)
+                      );
+                    });
+
+                    const renderGameCard = (game: ArcadeGameMetadata) => {
+                      const cat = categoryMap.get(game.category) || CATEGORIES[0];
                       const isCurrent = activeGame === game.id;
+                      const prog = getUserGameLevelProgress(activeProfile, game.id);
+                      const quest = activeProfile?.questProgress?.[game.id];
+                      const maxLvl = Math.min(12, Math.max(1, prog.maxUnlockedLevel));
+                      const pct = Math.round((maxLvl / 12) * 100);
+                      const stars = quest?.stars ?? 0;
+
                       return (
                         <div
                           key={game.id}
-                          className={`p-3.5 rounded-2xl border transition-all flex flex-col justify-between gap-3 ${
+                          className={`p-4 rounded-2xl border transition-all flex flex-col justify-between gap-3 ${
                             isCurrent
-                              ? 'bg-slate-900/90 border-2 border-cyan-400 shadow-lg shadow-cyan-500/10'
-                              : 'bg-slate-950/80 border-slate-850 hover:border-slate-700 hover:bg-slate-900/50'
+                              ? 'bg-[#FAF9FF] border-2 border-[#635BFF] shadow-md shadow-[#635BFF]/10'
+                              : 'bg-white border-[#E8E8F0] hover:border-[#C7C5E8] hover:shadow-sm'
                           }`}
                         >
                           <div className="space-y-2">
-                            <div className="flex items-center justify-between gap-1.5">
-                              <span
-                                className="text-[9px] font-mono px-2 py-0.5 rounded-md font-bold uppercase border"
-                                style={{
-                                  backgroundColor: `${game.color}15`,
-                                  color: game.color,
-                                  borderColor: `${game.color}35`,
-                                }}
-                              >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${cat.chip}`}>
                                 {game.badge}
                               </span>
-                              <span className="text-[9px] font-mono text-emerald-400 bg-slate-900 px-1.5 py-0.5 rounded border border-slate-800 shrink-0 font-semibold">
+                              <span className="text-[11px] font-bold text-[#059669] tabular-nums shrink-0">
                                 {game.metric}
                               </span>
                             </div>
 
-                            <div className="flex items-start gap-2">
-                              <span className="text-xl shrink-0 mt-0.5">{game.icon}</span>
-                              <div>
-                                <h5 className="text-sm font-black text-white leading-tight flex items-center gap-1.5">
-                                  <span>{game.name}</span>
-                                  {isCurrent && (
-                                    <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse shrink-0" />
-                                  )}
-                                </h5>
-                                <span className="text-[10px] font-mono text-cyan-400/90 block mt-0.5">
-                                  {game.domain}
-                                </span>
-                              </div>
+                            <div>
+                              <h5 className="text-sm font-extrabold text-[#1E1B4B] leading-snug">
+                                {game.name}
+                              </h5>
+                              <p className="text-xs text-[#5C5B7A] leading-relaxed line-clamp-2 mt-1">
+                                {game.desc}
+                              </p>
                             </div>
 
-                            <p className="text-[11px] text-slate-400 leading-snug line-clamp-2">
-                              {game.desc}
-                            </p>
-
-                            <div className="text-[9px] font-mono text-slate-500 flex items-center gap-1">
-                              <span>Lobe:</span>
-                              <span className="text-slate-300 font-bold">{game.region}</span>
+                            {/* Per-card Level Progress & Quest Stars */}
+                            <div className="space-y-1 pt-1">
+                              <div className="flex items-center justify-between text-[11px]">
+                                <span className="font-bold text-[#4C1D95] tabular-nums">
+                                  Lv {maxLvl}/12
+                                </span>
+                                <span className="flex items-center gap-0.5" aria-label={`${stars} of 3 stars`}>
+                                  {[1, 2, 3].map((s) => (
+                                    <Star
+                                      key={s}
+                                      className={`w-3 h-3 ${
+                                        s <= stars ? 'text-[#F59E0B] fill-[#F59E0B]' : 'text-[#E2E1EE]'
+                                      }`}
+                                    />
+                                  ))}
+                                </span>
+                              </div>
+                              <div className="h-1.5 rounded-full bg-[#F1F0F7] overflow-hidden">
+                                <div
+                                  className="h-full rounded-full bg-[#635BFF] transition-all duration-500"
+                                  style={{ width: `${pct}%` }}
+                                />
+                              </div>
                             </div>
                           </div>
 
-                          <div className="flex items-center gap-2 pt-2 border-t border-slate-800/60">
+                          <div className="flex items-center gap-2 pt-2 border-t border-[#F0EFF6]">
                             <button
-                              onClick={() => {
-                                triggerHaptic('tap');
-                                setWhyThisGameId(game.id);
-                              }}
-                              className="px-2.5 py-1.5 bg-slate-900 hover:bg-slate-850 border border-slate-800 text-[10px] font-mono text-slate-300 hover:text-white rounded-xl transition-all flex items-center gap-1 cursor-pointer"
-                              title="Neuroscience clinical paradigm & real-world transfer"
+                              onClick={() => { triggerHaptic('tap'); setWhyThisGameId(game.id); }}
+                              className="p-2 bg-[#FAF9F5] hover:bg-[#EFEBFF] text-[#5C5B7A] hover:text-[#635BFF] rounded-xl transition-colors cursor-pointer"
+                              title="Why this game?"
                             >
-                              <HelpCircle className="w-3 h-3 text-cyan-400" />
-                              <span>Why?</span>
+                              <HelpCircle className="w-3.5 h-3.5" />
                             </button>
 
                             <button
                               onClick={() => {
                                 triggerHaptic('tap');
-                                setProgressiveModalGame({
-                                  id: game.id,
-                                  name: game.name,
-                                  domain: game.domain,
-                                  icon: game.icon,
-                                });
+                                setProgressiveModalGame({ id: game.id, name: game.name, domain: game.domain, icon: game.icon });
                                 setIsProgressiveLevelModalOpen(true);
                               }}
-                              className="px-2.5 py-1.5 bg-slate-900 hover:bg-slate-850 border border-cyan-500/30 text-[10px] font-mono text-cyan-300 hover:text-white rounded-xl transition-all flex items-center gap-1 cursor-pointer font-bold"
-                              title="Inspect progressive segments, difficulty levels, and rewards"
+                              className="px-2.5 py-2 bg-[#FAF9F5] hover:bg-[#EFEBFF] text-[#1E1B4B] text-[11px] font-bold rounded-xl transition-colors flex items-center gap-1 cursor-pointer"
+                              title="Levels & progression"
                             >
-                              <Layers className="w-3 h-3 text-cyan-400" />
+                              <Layers className="w-3.5 h-3.5 text-[#635BFF]" />
                               <span>Levels</span>
                             </button>
 
                             <button
-                              onClick={() => {
-                                triggerHaptic('correct');
-                                setActiveGame(game.id as any);
-                                const el = document.getElementById('simulation-playground');
-                                if (el) el.scrollIntoView({ behavior: 'smooth' });
-                              }}
-                              className={`flex-1 py-1.5 px-3 rounded-xl font-mono text-[10px] uppercase font-bold tracking-wider transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow ${
+                              onClick={() => launchGameInArena(game.id)}
+                              className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
                                 isCurrent
-                                  ? 'bg-cyan-500 text-slate-950 font-black shadow-cyan-500/25'
-                                  : 'bg-blue-600 hover:bg-blue-500 text-white'
+                                  ? 'bg-[#635BFF] text-white'
+                                  : 'bg-[#1E1B4B] hover:bg-[#635BFF] text-white'
                               }`}
                             >
                               <Play className="w-3 h-3 fill-current" />
-                              <span>{isCurrent ? 'Active Now' : 'Play / Train'}</span>
+                              <span>{isCurrent ? 'Play Again' : 'Play'}</span>
                             </button>
                           </div>
                         </div>
                       );
-                    })}
-                  </div>
+                    };
+
+                    if (filteredGames.length === 0) {
+                      return (
+                        <div className="p-8 rounded-2xl bg-white border border-[#E8E8F0] text-center space-y-2">
+                          <p className="text-sm font-bold text-[#1E1B4B]">No games match &ldquo;{librarySearch}&rdquo;</p>
+                          <button
+                            onClick={() => { setLibrarySearch(''); setGamesListFilter('all'); }}
+                            className="px-3.5 py-1.5 rounded-xl bg-[#EFEBFF] text-[#4C1D95] text-xs font-bold cursor-pointer"
+                          >
+                            Reset Filters
+                          </button>
+                        </div>
+                      );
+                    }
+
+                    if (librarySort !== 'category') {
+                      const sorted = [...filteredGames].sort((a, b) => {
+                        if (librarySort === 'weakest') {
+                          const pa = getUserGameLevelProgress(activeProfile, a.id);
+                          const pb = getUserGameLevelProgress(activeProfile, b.id);
+                          const sa = activeProfile?.questProgress?.[a.id]?.stars ?? 0;
+                          const sb = activeProfile?.questProgress?.[b.id]?.stars ?? 0;
+                          if (sa !== sb) return sa - sb;
+                          return pa.maxUnlockedLevel - pb.maxUnlockedLevel;
+                        }
+                        const ra = recentGames.indexOf(a.id);
+                        const rb = recentGames.indexOf(b.id);
+                        const normA = ra === -1 ? 999 : ra;
+                        const normB = rb === -1 ? 999 : rb;
+                        return normA - normB;
+                      });
+
+                      return (
+                        <div className="space-y-3">
+                          <div className="flex items-center justify-between text-xs font-semibold text-[#7C7B99]">
+                            <span>
+                              {librarySort === 'weakest' ? 'Sorted by lowest mastery first' : 'Sorted by recently played'}
+                            </span>
+                            <span className="tabular-nums">{sorted.length} games</span>
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
+                            {sorted.map(renderGameCard)}
+                          </div>
+                        </div>
+                      );
+                    }
+
+                    const visibleCategories = CATEGORIES.filter(
+                      (c) => gamesListFilter === 'all' || gamesListFilter === c.id
+                    );
+
+                    return visibleCategories.map((cat) => {
+                      const catGames = filteredGames.filter((g) => g.category === cat.id);
+                      if (catGames.length === 0) return null;
+
+                      return (
+                        <div key={cat.id} className="space-y-3">
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                              <span className={`text-[11px] font-extrabold px-2.5 py-1 rounded-lg ${cat.chip}`}>
+                                {cat.title}
+                              </span>
+                              <span className="text-xs font-semibold text-[#7C7B99] tabular-nums">
+                                {catGames.length}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
+                            {catGames.map(renderGameCard)}
+                          </div>
+                        </div>
+                      );
+                    });
+                  })()}
                 </div>
 
                 <div id="simulation-playground" />
 
-                {/* Unified Game-Oriented Arcade HUD Console */}
-                {(() => {
+                {/* Full-Screen Distraction-Free Game Arena Overlay */}
+                {isArenaOpen && (() => {
                   const currentGameMeta = ALL_GAMES_CATALOG.find((g) => g.id === activeGame) || {
                     id: activeGame,
                     name: activeGame.toUpperCase(),
@@ -1913,116 +1859,140 @@ export default function App() {
                     badge: 'Active Module',
                   };
                   const gameProgress = getUserGameLevelProgress(activeProfile, activeGame);
+                  const questIdx = QUEST_ORDER.indexOf(activeGame);
+                  const nextQuestGameId = questIdx >= 0 ? QUEST_ORDER[(questIdx + 1) % QUEST_ORDER.length] : QUEST_ORDER[0];
+                  const nextQuestMeta = ALL_GAMES_CATALOG.find((g) => g.id === nextQuestGameId);
 
                   return (
-                    <div
-                      className={`p-3.5 sm:p-4 rounded-2xl border transition-all ${
-                        currentTheme === 'highcontrast'
-                          ? 'border-4 border-white bg-black'
-                          : 'bg-slate-900/95 border-slate-800 shadow-xl'
-                      } flex flex-col sm:flex-row items-center justify-between gap-3`}
-                    >
-                      {/* Left: Game Identity + Level Badge */}
-                      <div className="flex items-center gap-3 w-full sm:w-auto">
-                        <span className="w-10 h-10 rounded-xl bg-cyan-500/20 border border-cyan-500/30 flex items-center justify-center text-xl shrink-0 shadow-inner">
-                          {currentGameMeta.icon}
-                        </span>
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <h4 className="text-sm sm:text-base font-black text-white tracking-tight">
-                              {currentGameMeta.name}
-                            </h4>
-                            <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 font-bold">
-                              Lvl {gameProgress.maxUnlockedLevel}
-                            </span>
-                          </div>
-                          <span className="text-[10px] font-mono text-slate-400 block">
-                            {currentGameMeta.domain}
-                          </span>
-                        </div>
-                      </div>
+                    <div className="fixed inset-0 z-40 bg-[#FAF9F5] overflow-y-auto">
+                      <div className="max-w-4xl mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-4">
+                        {/* Arena Top Bar */}
+                        <div className="p-3.5 sm:p-4 rounded-2xl bg-white border border-[#E8E8F0] shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                          <div className="flex items-center gap-2.5 w-full sm:w-auto">
+                            <button
+                              onClick={() => { triggerHaptic('tap'); setIsArenaOpen(false); }}
+                              className="px-3 py-2 rounded-xl bg-[#FAF9F5] hover:bg-[#EFEBFF] border border-[#E8E8F0] text-[#1E1B4B] text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                            >
+                              <ArrowLeft className="w-3.5 h-3.5" />
+                              <span>Back</span>
+                            </button>
 
-                      {/* Right: Difficulty, How to Play Tutorial, Levels & Duel */}
-                      <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto justify-end">
-                        {/* Difficulty Switcher */}
-                        {activeGame !== 'kids' && activeGame !== 'coop' && (
-                          <div className="flex bg-slate-950 p-1 rounded-xl border border-slate-800">
-                            {(['easy', 'intermediate', 'difficult'] as const).map((lvl) => {
-                              const isActive = difficultyLevel === lvl;
-                              return (
+                            <span className="w-9 h-9 rounded-xl bg-[#EFEBFF] flex items-center justify-center text-lg shrink-0">
+                              {currentGameMeta.icon}
+                            </span>
+
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <h4 className="text-sm sm:text-base font-extrabold text-[#1E1B4B] tracking-tight truncate">
+                                  {currentGameMeta.name}
+                                </h4>
+                                <span className="text-[11px] font-bold text-[#635BFF] tabular-nums shrink-0">
+                                  Lv {Math.min(12, Math.max(1, gameProgress.maxUnlockedLevel))}
+                                </span>
+                              </div>
+                              <span className="text-[11px] text-[#5C5B7A] block truncate">
+                                {currentGameMeta.domain}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1.5 flex-wrap w-full sm:w-auto justify-end">
+                            {activeGame !== 'kids' && activeGame !== 'coop' && (
+                              <div className="flex bg-[#FAF9F5] p-1 rounded-xl border border-[#E8E8F0]">
+                                {(['easy', 'intermediate', 'difficult'] as const).map((lvl) => {
+                                  const isActive = difficultyLevel === lvl;
+                                  return (
+                                    <button
+                                      key={lvl}
+                                      onClick={() => { triggerHaptic('tap'); setDifficultyLevel(lvl); setShowRecoveryBanner(false); }}
+                                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                                        isActive
+                                          ? 'bg-[#635BFF] text-white'
+                                          : 'text-[#5C5B7A] hover:text-[#1E1B4B]'
+                                      }`}
+                                    >
+                                      {lvl === 'intermediate' ? 'Med' : lvl.charAt(0).toUpperCase() + lvl.slice(1)}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
+
+                            <button
+                              onClick={() => { triggerHaptic('tap'); setIsGameTutorialOpen(true); }}
+                              className="px-3 py-2 rounded-xl bg-[#EFEBFF] hover:bg-[#E1DAFF] text-[#4C1D95] text-xs font-bold transition-colors flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                            >
+                              <HelpCircle className="w-3.5 h-3.5" />
+                              <span>How to Play</span>
+                            </button>
+
+                            <button
+                              onClick={() => {
+                                triggerHaptic('tap');
+                                setProgressiveModalGame({ id: currentGameMeta.id, name: currentGameMeta.name, domain: currentGameMeta.domain, icon: currentGameMeta.icon });
+                                setIsProgressiveLevelModalOpen(true);
+                              }}
+                              className="px-2.5 py-2 rounded-xl bg-[#FAF9F5] hover:bg-[#EFEBFF] border border-[#E8E8F0] text-[#1E1B4B] text-xs font-bold transition-colors flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                            >
+                              <Layers className="w-3.5 h-3.5 text-[#635BFF]" />
+                              <span>Levels</span>
+                            </button>
+
+                            <button
+                              onClick={() => launchGameInArena(nextQuestGameId)}
+                              className="px-3 py-2 rounded-xl bg-[#1E1B4B] hover:bg-[#635BFF] text-white text-xs font-bold transition-colors flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                              title={`Next quest: ${nextQuestMeta?.name || nextQuestGameId}`}
+                            >
+                              <span>Next</span>
+                              <SkipForward className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Mid-Session Adaptive Recovery Banner (triggers after 3 consecutive misses) */}
+                        {showRecoveryBanner && (
+                          <div className="p-3.5 sm:p-4 rounded-2xl bg-[#ECFDF5] border border-[#A7F3D0] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div className="flex items-start gap-2.5">
+                              <span className="w-8 h-8 rounded-xl bg-[#D1FAE5] text-[#059669] flex items-center justify-center shrink-0">
+                                <HeartHandshake className="w-4 h-4" />
+                              </span>
+                              <div>
+                                <p className="text-xs font-extrabold text-[#065F46]">
+                                  Taking a breather helps ({sessionErrorStreak} misses in a row)
+                                </p>
+                                <p className="text-[11px] text-[#047857]">
+                                  Reset focus with a calm 60-second breath or ease the pace for a smoother flow.
+                                </p>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                              <button
+                                onClick={() => { triggerHaptic('tap'); setIsFocusResetModalOpen(true); }}
+                                className="px-3 py-1.5 rounded-xl bg-[#059669] hover:bg-[#047857] text-white text-xs font-bold cursor-pointer"
+                              >
+                                60s Focus Reset
+                              </button>
+                              {difficultyLevel !== 'easy' && (
                                 <button
-                                  key={lvl}
-                                  onClick={() => {
-                                    triggerHaptic('tap');
-                                    setDifficultyLevel(lvl);
-                                  }}
-                                  className={`px-3 py-1 rounded-lg text-[10px] font-mono font-bold uppercase transition-all cursor-pointer ${
-                                    isActive
-                                      ? 'bg-blue-600 text-white shadow'
-                                      : 'text-slate-400 hover:text-slate-200'
-                                  }`}
+                                  onClick={() => { triggerHaptic('tap'); setDifficultyLevel('easy'); setShowRecoveryBanner(false); setSessionErrorStreak(0); }}
+                                  className="px-3 py-1.5 rounded-xl bg-white border border-[#A7F3D0] text-[#065F46] hover:bg-[#D1FAE5] text-xs font-bold cursor-pointer"
                                 >
-                                  {lvl === 'intermediate' ? 'MED' : lvl.toUpperCase()}
+                                  Switch to Easy
                                 </button>
-                              );
-                            })}
+                              )}
+                              <button
+                                onClick={() => setShowRecoveryBanner(false)}
+                                className="p-1.5 rounded-lg text-[#047857] hover:bg-[#D1FAE5] cursor-pointer"
+                                aria-label="Dismiss recovery suggestion"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
                           </div>
                         )}
 
-                        {/* TUTORIAL & BRAIN BENEFITS ICON BUTTON */}
-                        <button
-                          onClick={() => {
-                            triggerHaptic('tap');
-                            setIsGameTutorialOpen(true);
-                          }}
-                          className="px-3 py-1.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-300 hover:text-cyan-200 text-xs font-mono font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow active:scale-95"
-                          title="Game explanation, rules & brain benefits"
-                        >
-                          <HelpCircle className="w-4 h-4 text-cyan-400 animate-pulse" />
-                          <span>How to Play</span>
-                        </button>
-
-                        {/* LEVELS PROGRESSION BUTTON */}
-                        <button
-                          onClick={() => {
-                            triggerHaptic('tap');
-                            setProgressiveModalGame({
-                              id: currentGameMeta.id,
-                              name: currentGameMeta.name,
-                              domain: currentGameMeta.domain,
-                              icon: currentGameMeta.icon,
-                            });
-                            setIsProgressiveLevelModalOpen(true);
-                          }}
-                          className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-xs font-mono font-bold transition-all flex items-center gap-1 cursor-pointer"
-                          title="View 12 progressive game levels and rewards"
-                        >
-                          <Layers className="w-3.5 h-3.5 text-slate-400" />
-                          <span>Levels</span>
-                        </button>
-
-                        {/* FAMILY DUEL BUTTON */}
-                        <button
-                          onClick={() => {
-                            triggerHaptic('tap');
-                            setArcadeSubTab('duels');
-                          }}
-                          className="p-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 transition-all cursor-pointer"
-                          title="Challenge household profile to 1-round duel"
-                        >
-                          <Swords className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })()}
-
-            {/* Active Simulation Playground Panel */}
-            <div
-              className={`p-4 rounded-2xl border transition-all ${
-                currentTheme === 'highcontrast' ? 'border-4 border-white bg-black text-white' : 'bg-slate-950/40 border-slate-800/80'
-              } flex flex-col justify-center min-h-[400px]`}
-            >
+                        {/* Active Simulation Playground Panel */}
+                        <div className="cogfit-arena-spotlight p-4 sm:p-6 rounded-3xl bg-white border border-[#E8E8F0] shadow-sm flex flex-col justify-center min-h-[460px]">
               {/* NEW: Co-Op Game Simulator */}
               {activeGame === 'coop' && (
                 <ParentChildCoopGame
@@ -2130,17 +2100,18 @@ export default function App() {
 
               {activeGame === 'matrixreasoning' && (
                 <div className="space-y-4">
-                  <div className="p-3 bg-purple-950/40 border border-purple-500/30 rounded-2xl flex items-center justify-between text-xs font-mono">
-                    <span className="text-purple-300 font-bold uppercase flex items-center gap-1.5">
-                      <span>🔮 Raven's Progressive Matrix Reasoning (Gf)</span>
+                  <div className="px-4 py-2.5 bg-[#EFEBFF] border border-[#DDD6FE] rounded-2xl flex items-center justify-between text-xs font-bold">
+                    <span className="text-[#4C1D95] uppercase tracking-wide">
+                      Raven's Progressive Matrix Reasoning (Gf)
                     </span>
-                    <span className="text-slate-400">Difficulty: {difficultyLevel.toUpperCase()}</span>
+                    <span className="text-[#64748B] tabular-nums">Difficulty: {difficultyLevel.toUpperCase()}</span>
                   </div>
                   <MatrixReasoning
                     difficultyBeta={difficultyLevel === 'easy' ? -1.0 : difficultyLevel === 'difficult' ? 1.2 : 0.0}
                     theme={currentTheme}
                     onSessionFinish={(acc, rt) => {
                       handleRecordTrial(acc >= 75, rt);
+                      recordQuestNodeProgress('matrixreasoning', acc, Math.round(bpi));
                       triggerHaptic('correct');
                     }}
                   />
@@ -2149,17 +2120,18 @@ export default function App() {
 
               {activeGame === 'spatialgrid' && (
                 <div className="space-y-4">
-                  <div className="p-3 bg-indigo-950/40 border border-indigo-500/30 rounded-2xl flex items-center justify-between text-xs font-mono">
-                    <span className="text-indigo-300 font-bold uppercase flex items-center gap-1.5">
-                      <span>🌐 Adaptive Spatial Grid Span (WMC)</span>
+                  <div className="px-4 py-2.5 bg-[#FEF3C7] border border-[#FDE68A] rounded-2xl flex items-center justify-between text-xs font-bold">
+                    <span className="text-[#92400E] uppercase tracking-wide">
+                      Adaptive Spatial Grid Span (WMC)
                     </span>
-                    <span className="text-slate-400">Difficulty: {difficultyLevel.toUpperCase()}</span>
+                    <span className="text-[#92400E]/75 tabular-nums">Difficulty: {difficultyLevel.toUpperCase()}</span>
                   </div>
                   <SpatialGrid
                     difficultyBeta={difficultyLevel === 'easy' ? -1.0 : difficultyLevel === 'difficult' ? 1.2 : 0.0}
                     theme={currentTheme}
                     onSessionFinish={(acc, rt) => {
                       handleRecordTrial(acc >= 75, rt);
+                      recordQuestNodeProgress('spatialgrid', acc, Math.round(bpi));
                       triggerHaptic('correct');
                     }}
                   />
@@ -2168,17 +2140,18 @@ export default function App() {
 
               {activeGame === 'symbolsearch' && (
                 <div className="space-y-4">
-                  <div className="p-3 bg-emerald-950/40 border border-emerald-500/30 rounded-2xl flex items-center justify-between text-xs font-mono">
-                    <span className="text-emerald-300 font-bold uppercase flex items-center gap-1.5">
-                      <span>🔣 Rapid Symbol Coding &amp; Search (Gs)</span>
+                  <div className="px-4 py-2.5 bg-[#D1FAE5] border border-[#A7F3D0] rounded-2xl flex items-center justify-between text-xs font-bold">
+                    <span className="text-[#065F46] uppercase tracking-wide">
+                      Rapid Symbol Coding &amp; Search (Gs)
                     </span>
-                    <span className="text-slate-400">Difficulty: {difficultyLevel.toUpperCase()}</span>
+                    <span className="text-[#065F46]/75 tabular-nums">Difficulty: {difficultyLevel.toUpperCase()}</span>
                   </div>
                   <SymbolSearch
                     difficultyBeta={difficultyLevel === 'easy' ? -1.0 : difficultyLevel === 'difficult' ? 1.2 : 0.0}
                     theme={currentTheme}
                     onSessionFinish={(acc, rt) => {
                       handleRecordTrial(acc >= 75, rt);
+                      recordQuestNodeProgress('symbolsearch', acc, Math.round(bpi));
                       triggerHaptic('correct');
                     }}
                   />
@@ -2187,17 +2160,18 @@ export default function App() {
 
               {activeGame === 'strooptask' && (
                 <div className="space-y-4">
-                  <div className="p-3 bg-cyan-950/40 border border-cyan-500/30 rounded-2xl flex items-center justify-between text-xs font-mono">
-                    <span className="text-cyan-300 font-bold uppercase flex items-center gap-1.5">
-                      <span>🎯 Clinical Stroop Inhibition Probe (EF)</span>
+                  <div className="px-4 py-2.5 bg-[#FFF2F0] border border-[#FADBD6] rounded-2xl flex items-center justify-between text-xs font-bold">
+                    <span className="text-[#9A3412] uppercase tracking-wide">
+                      Clinical Stroop Inhibition Probe (EF)
                     </span>
-                    <span className="text-slate-400">Difficulty: {difficultyLevel.toUpperCase()}</span>
+                    <span className="text-[#9A3412]/75 tabular-nums">Difficulty: {difficultyLevel.toUpperCase()}</span>
                   </div>
                   <StroopTask
                     difficultyBeta={difficultyLevel === 'easy' ? -1.0 : difficultyLevel === 'difficult' ? 1.2 : 0.0}
                     theme={currentTheme}
                     onSessionFinish={(acc, rt) => {
                       handleRecordTrial(acc >= 75, rt);
+                      recordQuestNodeProgress('strooptask', acc, Math.round(bpi));
                       triggerHaptic('correct');
                     }}
                   />
@@ -2206,11 +2180,11 @@ export default function App() {
 
               {activeGame === 'auditorypitch' && (
                 <div className="space-y-4">
-                  <div className="p-3 bg-cyan-950/40 border border-cyan-500/30 rounded-2xl flex items-center justify-between text-xs font-mono">
-                    <span className="text-cyan-300 font-bold uppercase flex items-center gap-1.5">
-                      <span>🎵 Auditory Pitch Discrimination (Ga)</span>
+                  <div className="px-4 py-2.5 bg-[#E0F2FE] border border-[#BAE6FD] rounded-2xl flex items-center justify-between text-xs font-bold">
+                    <span className="text-[#075985] uppercase tracking-wide">
+                      Auditory Pitch Discrimination (Ga)
                     </span>
-                    <span className="text-slate-400">Difficulty: {difficultyLevel.toUpperCase()}</span>
+                    <span className="text-[#075985]/75 tabular-nums">Difficulty: {difficultyLevel.toUpperCase()}</span>
                   </div>
                   <AuditoryPitchSimulator
                     difficultyLevel={difficultyLevel}
@@ -2226,11 +2200,11 @@ export default function App() {
 
               {activeGame === 'inhibitionimpulse' && (
                 <div className="space-y-4">
-                  <div className="p-3 bg-red-950/40 border border-red-500/30 rounded-2xl flex items-center justify-between text-xs font-mono">
-                    <span className="text-red-300 font-bold uppercase flex items-center gap-1.5">
-                      <span>🛑 Inhibition Impulse Control (Go / No-Go EF)</span>
+                  <div className="px-4 py-2.5 bg-[#FFF2F0] border border-[#FADBD6] rounded-2xl flex items-center justify-between text-xs font-bold">
+                    <span className="text-[#9A3412] uppercase tracking-wide">
+                      Inhibition Impulse Control (Go / No-Go EF)
                     </span>
-                    <span className="text-slate-400">Difficulty: {difficultyLevel.toUpperCase()}</span>
+                    <span className="text-[#9A3412]/75 tabular-nums">Difficulty: {difficultyLevel.toUpperCase()}</span>
                   </div>
                   <InhibitionImpulseSimulator
                     difficultyLevel={difficultyLevel}
@@ -2246,11 +2220,11 @@ export default function App() {
 
               {activeGame === 'complexpattern' && (
                 <div className="space-y-4">
-                  <div className="p-3 bg-purple-950/40 border border-purple-500/30 rounded-2xl flex items-center justify-between text-xs font-mono">
-                    <span className="text-purple-300 font-bold uppercase flex items-center gap-1.5">
-                      <span>🧬 Complex Pattern Recognition (Fluid Reasoning Gf)</span>
+                  <div className="px-4 py-2.5 bg-[#EFEBFF] border border-[#DDD6FE] rounded-2xl flex items-center justify-between text-xs font-bold">
+                    <span className="text-[#4C1D95] uppercase tracking-wide">
+                      Complex Pattern Recognition (Fluid Reasoning Gf)
                     </span>
-                    <span className="text-slate-400">Difficulty: {difficultyLevel.toUpperCase()}</span>
+                    <span className="text-[#64748B] tabular-nums">Difficulty: {difficultyLevel.toUpperCase()}</span>
                   </div>
                   <ComplexPatternSimulator
                     difficultyLevel={difficultyLevel}
@@ -2263,7 +2237,11 @@ export default function App() {
                   />
                 </div>
               )}
-            </div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
               </>
             )}
             </motion.div>
@@ -2279,7 +2257,33 @@ export default function App() {
               transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
               className="space-y-6"
             >
-              {/* Visual Alert Component: BPI Fatigue Alert with Focus Reset Guide */}
+              {/* 1. 3D Synaptic Brain Model — Default & First Card in Insights */}
+              <SynapticBrain3D
+                currentBPI={bpi}
+                currentTier={tier}
+                unlockedTodayLevel={unlockedTodayLevel}
+                activeGame={activeGame}
+                theme={currentTheme}
+                lastCompletedGame={lastCompletedGame}
+                onLaunchGame={(gameId) => {
+                  launchGameInArena(gameId);
+                }}
+                onOpenWhyThisGame={(gameId) => {
+                  setWhyThisGameId(gameId);
+                }}
+              />
+
+              {/* 2. Target Focus (AI Coach) */}
+              <AiCoachNotification
+                profile={activeProfile}
+                history={history}
+                onLaunchChallenge={(gameType) => {
+                  setCognitiveChallengeTargetGame({ gameType, autoStart: true });
+                  setIsCognitiveChallengeModalOpen(true);
+                }}
+              />
+
+              {/* 3. 7-Day Baseline & Fatigue Alert */}
               <BpiFatigueAlert
                 currentBPI={bpi}
                 sevenDayAverageBPI={695}
@@ -2287,34 +2291,29 @@ export default function App() {
                 levelScores={activeProfile?.levelScores}
                 onOpenFocusReset={() => setIsFocusResetModalOpen(true)}
                 onLaunchRecommendedGame={(gameId) => {
-                  setActiveGame(gameId as any);
-                  setActiveAppTab('arcade');
-                  setArcadeSubTab('games');
+                  launchGameInArena(gameId);
                 }}
                 theme={currentTheme}
               />
 
               {/* Insights Sub-Navigation Filter Bar with Web Share API Button */}
               <div className="flex items-center justify-between gap-2 flex-wrap py-1">
-                <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar bg-white p-1.5 rounded-2xl border border-[#E8E8F0] shadow-sm">
                   {[
-                    { id: 'all', label: '🌟 All Insights' },
-                    { id: 'badges', label: '🎖️ Badges & Rewards' },
-                    { id: '3dbrain', label: '🧠 3D Brain Model' },
-                    { id: 'peak', label: '⏰ Circadian Peak AI' },
-                    { id: 'leaderboard', label: '🏆 Global Leaderboard' },
-                    { id: 'analytics', label: '📊 Clinical Suite' },
+                    { id: '3dbrain', label: '3D Brain' },
+                    { id: 'all', label: 'All Insights' },
+                    { id: 'badges', label: 'Badges' },
+                    { id: 'peak', label: 'Peak Hours' },
+                    { id: 'leaderboard', label: 'Leaderboard' },
+                    { id: 'analytics', label: 'Analytics' },
                   ].map((tab) => (
                     <button
                       key={tab.id}
-                      onClick={() => {
-                        triggerHaptic('tap');
-                        setInsightsSubTab(tab.id as any);
-                      }}
-                      className={`px-3.5 py-1.5 rounded-xl text-xs font-mono font-bold whitespace-nowrap transition-all border cursor-pointer ${
+                      onClick={() => { triggerHaptic('tap'); setInsightsSubTab(tab.id as any); }}
+                      className={`px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
                         insightsSubTab === tab.id
-                          ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white border-blue-400 shadow-md'
-                          : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:text-white'
+                          ? 'bg-[#635BFF] text-white'
+                          : 'text-[#5C5B7A] hover:text-[#1E1B4B] hover:bg-[#FAF9F5]'
                       }`}
                     >
                       {tab.label}
@@ -2322,14 +2321,12 @@ export default function App() {
                   ))}
                 </div>
 
-                {/* Share Progress Button */}
                 <button
-                  onClick={handleShareProgress}
-                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-500 via-blue-600 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-white font-black text-xs transition-all shadow-lg shadow-cyan-500/20 flex items-center gap-1.5 cursor-pointer shrink-0 border border-cyan-400/40"
-                  title="Share your weekly BPI trends and achievements"
+                  onClick={() => { triggerHaptic('tap'); setIsShareCardOpen(true); }}
+                  className="px-4 py-2.5 rounded-xl bg-[#1E1B4B] hover:bg-[#635BFF] text-white font-bold text-xs transition-colors shadow-sm flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
                 >
-                  <Share2 className="w-3.5 h-3.5 fill-white" />
-                  <span>Share Progress</span>
+                  <Share2 className="w-3.5 h-3.5" />
+                  <span>Share Card</span>
                 </button>
               </div>
 
@@ -2345,26 +2342,6 @@ export default function App() {
                     saveProfiles(newProfiles);
                   }}
                   currentTheme={currentTheme}
-                />
-              )}
-
-              {/* 1. 3D Synaptic Brain Model with Animated Firing Paths */}
-              {(insightsSubTab === 'all' || insightsSubTab === '3dbrain') && (
-                <SynapticBrain3D
-                  currentBPI={bpi}
-                  currentTier={tier}
-                  unlockedTodayLevel={unlockedTodayLevel}
-                  activeGame={activeGame}
-                  theme={currentTheme}
-                  lastCompletedGame={lastCompletedGame}
-                  onLaunchGame={(gameId) => {
-                    setActiveGame(gameId as any);
-                    setActiveAppTab('arcade');
-                    setArcadeSubTab('games');
-                  }}
-                  onOpenWhyThisGame={(gameId) => {
-                    setWhyThisGameId(gameId);
-                  }}
                 />
               )}
 
@@ -2409,8 +2386,7 @@ export default function App() {
                     profile={activeProfile}
                     currentTheme={currentTheme}
                     onLaunchGame={(gameId) => {
-                      setActiveGame(gameId as any);
-                      setActiveAppTab('arcade');
+                      launchGameInArena(gameId);
                     }}
                   />
 
@@ -2456,59 +2432,45 @@ export default function App() {
         </AnimatePresence>
       </main>
 
-      {/* Dynamic Theme Adaptive Sticky Bottom Navigation Bar */}
-      <div
-        className={`fixed bottom-0 left-0 right-0 z-40 border-t shadow-[0_-8px_30px_rgba(0,0,0,0.15)] transition-all duration-300 ${
-          currentTheme === 'playful'
-            ? 'bg-white border-pink-100 p-2 pb-3'
-            : currentTheme === 'highcontrast'
-            ? 'bg-[#FFFDFA] border-t-4 border-slate-950 p-1.5'
-            : 'bg-[#0b0f19]/95 backdrop-blur-md border-slate-800 p-2 pb-3'
-        }`}
-      >
-        <div className="max-w-md mx-auto grid grid-cols-5 gap-1 sm:gap-1.5">
+      {/* Frosted Light Sticky Bottom Navigation */}
+      {!isArenaOpen && (
+      <div className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#E8E8F0] shadow-[0_-4px_20px_rgba(30,27,75,0.06)] px-2 py-2">
+        <div className="max-w-lg mx-auto grid grid-cols-5 gap-1.5">
           {(['today', 'roadmap', 'arcade', 'insights', 'iq_suite'] as const).map((tab) => {
             const isActive = activeAppTab === tab;
-            const labels = {
-              today: { label: 'Todays Task', emoji: '🗓️' },
-              roadmap: { label: 'Growth Tree', emoji: '🗺️' },
-              arcade: { label: 'Free Arcade', emoji: '🕹️' },
-              insights: { label: 'Insights', emoji: '📈' },
-              iq_suite: { label: 'IQ Lab', emoji: '🧠' },
-            };
-            const item = labels[tab];
+            const navMeta = {
+              today: { label: 'Today', Icon: CheckCircle2 },
+              roadmap: { label: 'Roadmap', Icon: Compass },
+              arcade: { label: 'Library', Icon: Layers },
+              insights: { label: 'Insights', Icon: Activity },
+              iq_suite: { label: 'IQ Lab', Icon: Brain },
+            }[tab];
+            const Icon = navMeta.Icon;
 
             return (
               <motion.button
                 key={tab}
-                whileTap={{ scale: 0.93 }}
+                whileTap={{ scale: 0.94 }}
                 onClick={() => {
                   triggerHaptic('tap');
                   setActiveAppTab(tab);
                 }}
-                className={`relative flex flex-col items-center justify-center py-1.5 px-1 rounded-xl transition-all cursor-pointer text-center ${
+                className={`relative flex flex-col items-center justify-center py-2 px-1 rounded-xl transition-colors cursor-pointer text-center min-h-[48px] ${
                   isActive
-                    ? currentTheme === 'playful'
-                      ? 'bg-gradient-to-r from-pink-500 to-amber-500 text-white shadow-md scale-105 font-black'
-                      : currentTheme === 'highcontrast'
-                      ? 'bg-yellow-400 text-black border-2 border-slate-950 font-black shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]'
-                      : 'bg-cyan-600/15 text-cyan-400 border border-cyan-500/30 font-black shadow-inner'
-                    : currentTheme === 'playful'
-                    ? 'text-slate-500 hover:text-slate-800'
-                    : currentTheme === 'highcontrast'
-                    ? 'text-slate-950 hover:underline font-bold'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-[#635BFF] text-white shadow-sm'
+                    : 'text-[#5C5B7A] hover:bg-[#FAF9F5] hover:text-[#1E1B4B]'
                 }`}
               >
-                <span className="text-sm sm:text-base mb-0.5">{item.emoji}</span>
-                <span className="text-[9px] sm:text-[10px] font-bold tracking-tight block truncate w-full">
-                  {item.label}
+                <Icon className="w-4 h-4 mb-0.5" />
+                <span className="text-[11px] font-bold tracking-tight block truncate w-full">
+                  {navMeta.label}
                 </span>
               </motion.button>
             );
           })}
         </div>
       </div>
+      )}
     </div>
   );
 }

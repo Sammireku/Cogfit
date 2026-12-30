@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { ProfileType, StroopStimulus, AgeBracketKey } from '../types/godot';
+import { StroopStimulus, AgeBracketKey } from '../types/godot';
 import { AGE_BRACKETS } from '../data/profiles';
 import confetti from 'canvas-confetti';
 import { Zap, Flame, Award, CheckCircle, XCircle, HelpCircle } from 'lucide-react';
@@ -18,15 +18,57 @@ interface StroopGameSimulatorProps {
   soundEnabled: boolean;
 }
 
-const COLOR_PALETTE: Record<string, { hex: string; bgClass: string }> = {
-  RED: { hex: '#EF4444', bgClass: 'bg-red-500 hover:bg-red-600 text-white animate-in zoom-in-90' },
-  BLUE: { hex: '#3B82F6', bgClass: 'bg-blue-500 hover:bg-blue-600 text-white animate-in zoom-in-90' },
-  GREEN: { hex: '#10B981', bgClass: 'bg-emerald-500 hover:bg-emerald-600 text-white animate-in zoom-in-90' },
-  YELLOW: { hex: '#F59E0B', bgClass: 'bg-amber-500 hover:bg-amber-600 text-white animate-in zoom-in-90' },
-  PURPLE: { hex: '#8B5CF6', bgClass: 'bg-purple-500 hover:bg-purple-600 text-white animate-in zoom-in-90' },
-  ORANGE: { hex: '#F97316', bgClass: 'bg-orange-500 hover:bg-orange-600 text-white animate-in zoom-in-90' },
-  CYAN: { hex: '#06B6D4', bgClass: 'bg-cyan-500 hover:bg-cyan-600 text-white animate-in zoom-in-90' },
-  MAGENTA: { hex: '#EC4899', bgClass: 'bg-pink-500 hover:bg-pink-600 text-white animate-in zoom-in-90' },
+const TOTAL_TRIALS = 15;
+
+const COLOR_PALETTE: Record<string, { hex: string; glyph: string; label: string; bgClass: string }> = {
+  RED: {
+    hex: '#EF4444',
+    glyph: '●',
+    label: 'Red',
+    bgClass: 'bg-[#EF4444] hover:bg-[#DC2626] text-white animate-in zoom-in-90',
+  },
+  BLUE: {
+    hex: '#2563EB',
+    glyph: '■',
+    label: 'Blue',
+    bgClass: 'bg-[#2563EB] hover:bg-[#1D4ED8] text-white animate-in zoom-in-90',
+  },
+  GREEN: {
+    hex: '#10B981',
+    glyph: '▲',
+    label: 'Green',
+    bgClass: 'bg-[#10B981] hover:bg-[#059669] text-white animate-in zoom-in-90',
+  },
+  YELLOW: {
+    hex: '#F59E0B',
+    glyph: '◆',
+    label: 'Amber',
+    bgClass: 'bg-[#F59E0B] hover:bg-[#D97706] text-white animate-in zoom-in-90',
+  },
+  PURPLE: {
+    hex: '#635BFF',
+    glyph: '★',
+    label: 'Violet',
+    bgClass: 'bg-[#635BFF] hover:bg-[#5148E5] text-white animate-in zoom-in-90',
+  },
+  ORANGE: {
+    hex: '#F97360',
+    glyph: '⬟',
+    label: 'Coral',
+    bgClass: 'bg-[#F97360] hover:bg-[#EA614E] text-white animate-in zoom-in-90',
+  },
+  CYAN: {
+    hex: '#0891B2',
+    glyph: '⬡',
+    label: 'Cyan',
+    bgClass: 'bg-[#0891B2] hover:bg-[#0E7490] text-white animate-in zoom-in-90',
+  },
+  MAGENTA: {
+    hex: '#DB2777',
+    glyph: '✚',
+    label: 'Pink',
+    bgClass: 'bg-[#DB2777] hover:bg-[#BE185D] text-white animate-in zoom-in-90',
+  },
 };
 
 // Synthetic sound generation helper
@@ -41,7 +83,6 @@ const playFeedbackSound = (isCorrect: boolean, soundEnabled: boolean) => {
     const gain = ctx.createGain();
 
     if (isCorrect) {
-      // Pleasant high double-beep ding
       osc.type = 'sine';
       osc.frequency.setValueAtTime(523.25, ctx.currentTime); // C5
       osc.frequency.setValueAtTime(659.25, ctx.currentTime + 0.1); // E5
@@ -52,10 +93,9 @@ const playFeedbackSound = (isCorrect: boolean, soundEnabled: boolean) => {
       osc.start();
       osc.stop(ctx.currentTime + 0.25);
     } else {
-      // Low dull synth buzzer
       osc.type = 'triangle';
       osc.frequency.setValueAtTime(146.83, ctx.currentTime); // D3
-      osc.frequency.exponentialRampToValueAtTime(98.00, ctx.currentTime + 0.22);
+      osc.frequency.exponentialRampToValueAtTime(98.0, ctx.currentTime + 0.22);
       gain.gain.setValueAtTime(0.12, ctx.currentTime);
       gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.25);
       osc.connect(gain);
@@ -95,7 +135,7 @@ export const StroopGameSimulator: React.FC<StroopGameSimulatorProps> = ({
   // Floating Score Feedback state
   const [pointsEarnedText, setPointsEarnedText] = useState<string | null>(null);
 
-  // 10-chances Session States
+  // 15-trial Session States
   const [sessionCount, setSessionCount] = useState(0);
   const [correctCount, setCorrectCount] = useState(0);
   const [isSessionFinished, setIsSessionFinished] = useState(false);
@@ -203,7 +243,6 @@ export const StroopGameSimulator: React.FC<StroopGameSimulatorProps> = ({
 
     let nextCorrectCount = correctCount;
 
-    // Trigger haptic tactile feedback and audio cue
     if (isCorrect) {
       triggerHaptic('correct');
     } else if (isTimeout) {
@@ -219,7 +258,6 @@ export const StroopGameSimulator: React.FC<StroopGameSimulatorProps> = ({
       setCorrectCount(nextCorrectCount);
       setScore((prev) => prev + pointsEarned);
 
-      // Floating score points visual cue
       setPointsEarnedText(`+${pointsEarned} PTS`);
       setTimeout(() => setPointsEarnedText(null), 1000);
 
@@ -231,7 +269,7 @@ export const StroopGameSimulator: React.FC<StroopGameSimulatorProps> = ({
         return nextStreak;
       });
       setFeedback({
-        message: `CORRECT! Ink color was ${stimulus.colorName} (${latencyMs}ms)`,
+        message: `Match! Ink was ${COLOR_PALETTE[stimulus.colorName]?.label || stimulus.colorName} (${latencyMs}ms)`,
         isCorrect: true,
         latencyMs,
       });
@@ -239,8 +277,8 @@ export const StroopGameSimulator: React.FC<StroopGameSimulatorProps> = ({
       setStreak(0);
       setFeedback({
         message: isTimeout
-          ? `TIME OUT! Ink color was ${stimulus.colorName}`
-          : `INCORRECT! Selected ${selectedColorName}, but ink color was ${stimulus.colorName}`,
+          ? `Time's up! Ink was ${COLOR_PALETTE[stimulus.colorName]?.label || stimulus.colorName}`
+          : `Ink was ${COLOR_PALETTE[stimulus.colorName]?.label || stimulus.colorName}, not ${COLOR_PALETTE[selectedColorName]?.label || selectedColorName}`,
         isCorrect: false,
         latencyMs,
       });
@@ -248,7 +286,6 @@ export const StroopGameSimulator: React.FC<StroopGameSimulatorProps> = ({
 
     onRecordTrial(isCorrect, latencyMs);
 
-    // Sync to Firestore if user is logged in
     if (user && progress) {
       recordGameTrialToFirestore(
         user.uid,
@@ -263,7 +300,7 @@ export const StroopGameSimulator: React.FC<StroopGameSimulatorProps> = ({
 
     // Auto-advance to next round after 1s (15 trials per level)
     setTimeout(() => {
-      if (nextSessionCount >= 15) {
+      if (nextSessionCount >= TOTAL_TRIALS) {
         setIsSessionFinished(true);
         if (nextCorrectCount >= 8) {
           confetti({ particleCount: 80, spread: 80, origin: { y: 0.6 } });
@@ -276,7 +313,7 @@ export const StroopGameSimulator: React.FC<StroopGameSimulatorProps> = ({
 
   const baseLimit = profile.stroopTimeLimit + 5;
   const dynamicLimit = Math.max(1.2, baseLimit - correctCount);
-  const progressPct = Math.max(0, (timeRemaining / dynamicLimit) * 100);
+  const progressPct = Math.max(0, Math.min(100, (timeRemaining / dynamicLimit) * 100));
 
   // Keyboard hotkey support (1, 2, 3, 4) for lightning-fast answers
   useEffect(() => {
@@ -296,10 +333,7 @@ export const StroopGameSimulator: React.FC<StroopGameSimulatorProps> = ({
   }, [isPlaying, isSessionFinished, options]);
 
   return (
-    <div className="w-full flex-1 flex flex-col justify-between max-w-2xl mx-auto p-4 bg-slate-900/95 border border-slate-800 rounded-3xl shadow-2xl relative overflow-hidden min-h-[580px]">
-      {/* Decorative cyber grid ambient background effect */}
-      <div className="absolute inset-0 bg-[linear-gradient(to_right,#0f172a_1px,transparent_1px),linear-gradient(to_bottom,#0f172a_1px,transparent_1px)] bg-[size:4rem_4rem] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_50%,#000_70%,transparent_100%)] opacity-35 pointer-events-none" />
-
+    <div className="w-full flex-1 flex flex-col justify-between max-w-2xl mx-auto p-4 sm:p-6 bg-white border border-[#E8E8F0] rounded-3xl shadow-sm relative overflow-hidden min-h-[540px]">
       {/* Interactive Game Tutorial Modal */}
       <GameTutorialModal
         gameType="stroop"
@@ -307,44 +341,53 @@ export const StroopGameSimulator: React.FC<StroopGameSimulatorProps> = ({
         onClose={() => setIsTutorialOpen(false)}
       />
 
-      {/* Top HUD Row */}
-      <div className="flex items-center justify-between bg-slate-950 p-3 rounded-2xl border border-slate-800 text-xs shadow-inner relative z-10">
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-1.5 font-mono">
-            <Award className="w-4 h-4 text-amber-400" />
-            <span className="text-slate-400">Score:</span>
-            <span className="font-bold text-white text-sm">{score}</span>
+      {/* Minimal Light Top HUD Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-[#FAF9F5] px-3.5 py-2.5 rounded-2xl border border-[#E8E8F0] text-xs relative z-10">
+        <div className="flex items-center gap-2.5 sm:gap-3">
+          <div className="flex items-center gap-1.5 font-bold tabular-nums">
+            <Award className="w-4 h-4 text-[#F59E0B]" />
+            <span className="text-[#64748B] hidden sm:inline">Score</span>
+            <span className="font-extrabold text-[#1E1B4B] text-sm">{score}</span>
           </div>
 
-          <div className={`flex items-center gap-1.5 font-mono px-2 py-0.5 rounded-lg border transition-all ${
-            streak >= 3
-              ? 'bg-amber-500/10 border-amber-500/40 text-amber-400 shadow-[0_0_12px_rgba(245,158,11,0.25)] animate-pulse'
-              : 'border-transparent text-slate-400'
-          }`}>
-            <Flame className={`w-4 h-4 ${streak >= 3 ? 'text-amber-400 fill-amber-500 animate-bounce' : 'text-orange-400'}`} />
-            <span className="text-[10px] sm:text-xs">Streak:</span>
-            <span className="font-black text-amber-300 text-sm">{streak}</span>
+          <div
+            className={`flex items-center gap-1 px-2 py-0.5 rounded-xl font-bold tabular-nums transition-all ${
+              streak >= 3
+                ? 'bg-[#FEF3C7] text-[#92400E]'
+                : 'text-[#64748B]'
+            }`}
+          >
+            <Flame
+              className={`w-3.5 h-3.5 ${
+                streak >= 3 ? 'text-[#D97706] fill-[#F59E0B]' : 'text-[#F97360]'
+              }`}
+            />
+            <span className="text-sm font-extrabold">{streak}x</span>
           </div>
 
-          {/* Session Trial Tracker */}
-          <div className="flex items-center gap-1.5 font-mono bg-slate-900 px-2 py-0.5 rounded-lg border border-slate-800 text-[10px] sm:text-xs">
-            <span className="text-slate-400">Chance:</span>
-            <span className="font-bold text-blue-400">{isSessionFinished ? 10 : Math.min(10, sessionCount + (isPlaying || feedback ? 1 : 0))}/10</span>
+          <div className="flex items-center gap-1 bg-white px-2.5 py-0.5 rounded-xl border border-[#E8E8F0] font-bold tabular-nums text-[11px] sm:text-xs">
+            <span className="text-[#64748B]">Trial</span>
+            <span className="font-extrabold text-[#635BFF]">
+              {isSessionFinished
+                ? TOTAL_TRIALS
+                : Math.min(TOTAL_TRIALS, sessionCount + (isPlaying || feedback ? 1 : 0))}
+              /{TOTAL_TRIALS}
+            </span>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 ml-auto">
           <button
             onClick={() => setIsTutorialOpen(true)}
-            className="flex items-center gap-1 px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-amber-400 border border-slate-700 rounded-xl font-bold text-[11px] transition-all cursor-pointer"
+            className="flex items-center gap-1 px-2.5 py-1.5 bg-[#EFEBFF] hover:bg-[#E2DBFF] text-[#4C1D95] rounded-xl font-bold text-[11px] transition-all cursor-pointer whitespace-nowrap"
           >
             <HelpCircle className="w-3.5 h-3.5" />
             <span>How to Play</span>
           </button>
 
-          <div className="bg-slate-900 px-2.5 py-1 rounded-xl border border-slate-800 text-right font-mono">
-            <span className="text-[10px] text-slate-400 block">BPI</span>
-            <span className="text-xs font-bold text-emerald-400">{Math.round(currentBPI)}</span>
+          <div className="bg-white px-2.5 py-1 rounded-xl border border-[#E8E8F0] text-right tabular-nums leading-tight">
+            <span className="text-[9px] font-bold text-[#64748B] uppercase block">BPI</span>
+            <span className="text-xs font-extrabold text-[#059669]">{Math.round(currentBPI)}</span>
           </div>
         </div>
       </div>
@@ -354,12 +397,12 @@ export const StroopGameSimulator: React.FC<StroopGameSimulatorProps> = ({
         {/* Post-Level Score Modal */}
         <LevelScoreModal
           isOpen={isSessionFinished}
-          gameTitle="Stroop Task"
-          currentLevel={1}
+          gameTitle="Stroop Clash"
+          currentLevel={currentTier}
           maxLevels={4}
           score={score}
           correctAnswers={correctCount}
-          totalQuestions={15}
+          totalQuestions={TOTAL_TRIALS}
           averageLatencyMs={520}
           onRetry={() => {
             setScore(0);
@@ -390,71 +433,73 @@ export const StroopGameSimulator: React.FC<StroopGameSimulatorProps> = ({
         />
 
         {!stimulus && !isPlaying ? (
-          <div className="space-y-4 py-8">
-            <div className="w-16 h-16 rounded-full bg-blue-600/20 text-blue-400 flex items-center justify-center mx-auto border border-blue-500/30">
+          <div className="space-y-5 py-8">
+            <div className="w-16 h-16 rounded-2xl bg-[#FFF2F0] text-[#F97360] flex items-center justify-center mx-auto border border-[#FADBD6]">
               <Zap className="w-8 h-8" />
             </div>
-            <div>
-              <h3 className="text-xl font-bold text-white">Stroop Speed Test</h3>
-              <p className="text-xs text-slate-400 mt-1 max-w-xs mx-auto">
-                Match the <strong className="text-amber-400">INK COLOR</strong> of the text word as fast as possible!
+            <div className="space-y-1.5">
+              <p className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-[#F97360]">
+                Stroop Clash
+              </p>
+              <h3 className="text-2xl font-extrabold text-[#1E1B4B] tracking-tight">
+                Match the Ink Color
+              </h3>
+              <p className="text-xs text-[#64748B] max-w-xs mx-auto leading-relaxed">
+                Ignore the written word and tap the color button matching its ink as fast as you can.
               </p>
             </div>
             <button
               onClick={() => startNewTrial(0, 0)}
-              className="px-8 py-3.5 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-2xl transition-all shadow-xl hover:scale-105 text-sm cursor-pointer"
+              className="px-8 py-3.5 min-h-[48px] bg-[#635BFF] hover:bg-[#5148E5] text-white font-bold rounded-2xl transition-all shadow-md hover:shadow-lg active:scale-95 text-sm cursor-pointer"
             >
               Start Game
             </button>
           </div>
         ) : (
-          <div className="space-y-6 relative">
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-300">
-              Select the button matching the <span className="underline text-amber-400 font-bold">INK COLOR</span>
-            </p>
-
-            {/* Timer Progress Bar */}
-            <div className="w-full bg-slate-950 h-2.5 rounded-full overflow-hidden border border-slate-800">
+          <div className="space-y-5 relative">
+            {/* Smooth Timer Progress Bar */}
+            <div className="w-full bg-[#F1F0F7] h-2 rounded-full overflow-hidden">
               <div
-                className={`h-full transition-all duration-100 ${
+                className={`h-full transition-all duration-100 rounded-full ${
                   progressPct > 50
-                    ? 'bg-gradient-to-r from-emerald-500 to-emerald-400'
+                    ? 'bg-[#10B981]'
                     : progressPct > 20
-                    ? 'bg-gradient-to-r from-amber-500 to-amber-400'
-                    : 'bg-gradient-to-r from-red-500 to-red-400'
+                    ? 'bg-[#F59E0B]'
+                    : 'bg-[#F97360]'
                 }`}
                 style={{ width: `${progressPct}%` }}
-              ></div>
+              />
             </div>
 
-            {/* Conflicting Text Word Canvas with score floating indicator inside */}
-            <div className="py-9 px-4 bg-slate-950/95 rounded-2xl border border-slate-800 shadow-inner flex items-center justify-center relative overflow-hidden">
-              {/* Subtle tech background decoration inside word canvas */}
-              <div className="absolute inset-0 bg-[radial-gradient(#1e293b_1px,transparent_1px)] [background-size:16px_16px] opacity-25 pointer-events-none" />
+            {/* Warm Blush Stimulus Card (PDF Slide 8) */}
+            <div className="py-12 px-6 bg-[#FFF2F0] rounded-3xl border border-[#FADBD6] flex flex-col items-center justify-center gap-3 relative overflow-hidden">
+              <span className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-[#F97360]">
+                Match Ink Color
+              </span>
 
               {/* Floating points gain indicator */}
               {pointsEarnedText && (
-                <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-10">
-                  <span className="text-2xl font-black text-amber-400 font-mono tracking-wider animate-bounce drop-shadow-[0_0_12px_rgba(245,158,11,0.6)]">
+                <div className="absolute top-3 right-4 pointer-events-none z-10">
+                  <span className="text-sm font-extrabold text-[#059669] bg-[#D1FAE5] px-2.5 py-1 rounded-full tabular-nums animate-bounce">
                     {pointsEarnedText}
                   </span>
                 </div>
               )}
 
               <span
-                key={stimulus ? (stimulus.text + stimulus.colorHex) : 'empty'}
-                className="font-black tracking-widest select-none transition-all drop-shadow-md animate-in zoom-in-75 duration-150 inline-block text-center"
+                key={stimulus ? stimulus.text + stimulus.colorHex : 'empty'}
+                className="font-extrabold tracking-wide select-none transition-all animate-in zoom-in-75 duration-150 inline-block text-center leading-none"
                 style={{
                   color: stimulus?.colorHex,
-                  fontSize: `${38 * profile.fontSizeMultiplier}px`,
+                  fontSize: `${44 * profile.fontSizeMultiplier}px`,
                 }}
               >
                 {stimulus?.text}
               </span>
             </div>
 
-            {/* Answer Options Grid */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
+            {/* Answer Buttons with Geometric Shape Glyphs (Dyscalculia-friendly) */}
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 pt-1">
               {options.map((colName, optIdx) => {
                 const palette = COLOR_PALETTE[colName];
                 return (
@@ -462,37 +507,42 @@ export const StroopGameSimulator: React.FC<StroopGameSimulatorProps> = ({
                     key={colName}
                     disabled={!isPlaying}
                     onClick={() => handleAnswerSelect(colName)}
-                    className={`py-3.5 px-3 min-h-[48px] rounded-2xl font-bold text-xs uppercase tracking-wider transition-all transform active:scale-95 shadow-md ${palette.bgClass} hover:shadow-[0_0_15px_rgba(255,255,255,0.08)] disabled:opacity-50 cursor-pointer relative flex items-center justify-center gap-1.5`}
+                    className={`py-3.5 px-4 min-h-[52px] rounded-2xl font-extrabold text-sm tracking-wide transition-all transform active:scale-95 shadow-sm hover:shadow-md ${palette.bgClass} disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2`}
                   >
-                    <span>{colName}</span>
-                    <span className="text-[10px] font-mono opacity-60 bg-black/30 px-1.5 py-0.5 rounded-md font-bold">
-                      [{optIdx + 1}]
+                    <span className="text-base leading-none opacity-95" aria-hidden="true">
+                      {palette.glyph}
                     </span>
+                    <span>{palette.label}</span>
+                    {optIdx < 4 && (
+                      <span className="text-[10px] font-bold opacity-75 bg-black/15 px-1.5 py-0.5 rounded-md hidden sm:inline tabular-nums">
+                        {optIdx + 1}
+                      </span>
+                    )}
                   </button>
                 );
               })}
             </div>
 
-            {/* Real-time Feedback Toast - Fixed Height Frame Container to Prevent Shift */}
-            <div className="h-14 flex items-center justify-center w-full">
+            {/* Fixed-Height Feedback Banner to Prevent Layout Shift */}
+            <div className="h-12 flex items-center justify-center w-full">
               {feedback ? (
                 <div
-                  className={`w-full p-3 rounded-2xl border text-xs font-bold flex items-center justify-center gap-2 animate-in fade-in duration-150 ${
+                  className={`w-full px-4 py-2.5 rounded-2xl border text-xs font-bold flex items-center justify-center gap-2 animate-in fade-in duration-150 ${
                     feedback.isCorrect
-                      ? 'bg-emerald-500/15 border-emerald-500 text-emerald-300 shadow-[0_0_15px_rgba(16,185,129,0.1)]'
-                      : 'bg-red-500/15 border-red-500 text-red-300'
+                      ? 'bg-[#D1FAE5] border-[#A7F3D0] text-[#065F46]'
+                      : 'bg-[#FFF2F0] border-[#FADBD6] text-[#9A3412]'
                   }`}
                 >
                   {feedback.isCorrect ? (
-                    <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <CheckCircle className="w-4 h-4 text-[#059669] shrink-0" />
                   ) : (
-                    <XCircle className="w-4 h-4 text-red-400 shrink-0 text-red-500" />
+                    <XCircle className="w-4 h-4 text-[#F97360] shrink-0" />
                   )}
                   <span className="truncate">{feedback.message}</span>
                 </div>
               ) : (
-                <div className="text-slate-500 text-xs italic font-mono">
-                  {isPlaying ? 'Analyze color and respond...' : 'Get ready!'}
+                <div className="text-[#94A3B8] text-xs font-medium">
+                  {isPlaying ? 'Tap the matching ink color or press 1–4' : 'Get ready…'}
                 </div>
               )}
             </div>

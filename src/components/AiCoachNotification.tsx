@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Sparkles, Brain, Zap, ArrowRight, ShieldAlert, X, Target, Award } from 'lucide-react';
+import { Brain, Zap, ArrowRight, X } from 'lucide-react';
 import { UserProfileAccount } from '../types/multiuser';
 import { GameTrialResult } from '../types/godot';
 import { generateAiCoachRecommendation, AiCoachRecommendation } from '../services/aiCoachService';
@@ -26,28 +26,23 @@ export const AiCoachNotification: React.FC<AiCoachNotificationProps> = ({
   if (isDismissed) return null;
 
   return (
-    <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 border border-indigo-500/40 rounded-3xl p-4 md:p-5 text-white shadow-xl relative overflow-hidden my-3 animate-in fade-in slide-in-from-top-2">
-      {/* Background Accent Glow */}
-      <div className="absolute -top-16 -right-16 w-48 h-48 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
-
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 relative z-10">
+    <div className="bg-white border border-[#E8E8F0] rounded-2xl p-4 sm:p-5 text-[#1E1B4B] shadow-sm relative my-2">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div className="flex items-start gap-3.5">
-          <div className="p-3 rounded-2xl bg-indigo-600 text-white shadow-lg shadow-indigo-600/30 shrink-0">
-            <Brain className="w-6 h-6 animate-pulse" />
+          <div className="w-11 h-11 rounded-2xl bg-[#EFEBFF] text-[#635BFF] flex items-center justify-center shrink-0">
+            <Brain className="w-5 h-5" />
           </div>
 
           <div className="space-y-1">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold uppercase tracking-wider flex items-center gap-1">
-                <Target className="w-3 h-3 text-amber-400" />
-                <span>Target Focus: {weakestDomain.domainName}</span>
-              </span>
-              <span className="text-[10px] font-mono text-cyan-300 font-bold">
-                Accuracy: {weakestDomain.accuracyPct}%
+            <div className="flex items-center gap-2 flex-wrap text-xs">
+              <span className="font-bold text-[#635BFF]">Target Focus: {weakestDomain.domainName}</span>
+              <span className="text-[#C7C5E8]" aria-hidden="true">·</span>
+              <span className="text-[#5C5B7A] font-semibold tabular-nums">
+                Accuracy {weakestDomain.accuracyPct}%
               </span>
             </div>
 
-            <p className="text-xs text-slate-200 leading-relaxed max-w-xl">
+            <p className="text-xs sm:text-sm text-[#5C5B7A] leading-relaxed max-w-2xl">
               {coachingMessage}
             </p>
           </div>
@@ -61,7 +56,7 @@ export const AiCoachNotification: React.FC<AiCoachNotificationProps> = ({
                 setIsDismissed(true);
                 onDismiss();
               }}
-              className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+              className="p-2 rounded-xl text-[#7C7B99] hover:text-[#1E1B4B] hover:bg-[#FAF9F5] transition-colors cursor-pointer"
               title="Dismiss Notification"
             >
               <X className="w-4 h-4" />
@@ -73,10 +68,10 @@ export const AiCoachNotification: React.FC<AiCoachNotificationProps> = ({
               triggerHaptic('tap');
               onLaunchChallenge(suggestedChallengeGameType, suggestedStakeBpi);
             }}
-            className="flex-1 sm:flex-none px-4 py-2.5 rounded-2xl bg-gradient-to-r from-amber-400 via-orange-500 to-amber-500 hover:from-amber-300 hover:to-orange-400 text-slate-950 font-black text-xs transition-all shadow-lg shadow-amber-500/20 cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap"
+            className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-[#635BFF] hover:bg-[#5148E5] text-white font-bold text-xs transition-colors shadow-sm cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap"
           >
-            <Zap className="w-4 h-4 fill-slate-950" />
-            <span>Target Challenge ({suggestedChallengeGameName})</span>
+            <Zap className="w-3.5 h-3.5" />
+            <span>Train {suggestedChallengeGameName}</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
