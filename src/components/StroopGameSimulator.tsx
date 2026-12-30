@@ -462,7 +462,7 @@ export const StroopGameSimulator: React.FC<StroopGameSimulatorProps> = ({
                     key={colName}
                     disabled={!isPlaying}
                     onClick={() => handleAnswerSelect(colName)}
-                    className={`py-3.5 px-3 rounded-2xl font-bold text-xs uppercase tracking-wider transition-all transform active:scale-95 shadow-md ${palette.bgClass} hover:shadow-[0_0_15px_rgba(255,255,255,0.08)] disabled:opacity-50 cursor-pointer relative flex items-center justify-center gap-1.5`}
+                    className={`py-3.5 px-3 min-h-[48px] rounded-2xl font-bold text-xs uppercase tracking-wider transition-all transform active:scale-95 shadow-md ${palette.bgClass} hover:shadow-[0_0_15px_rgba(255,255,255,0.08)] disabled:opacity-50 cursor-pointer relative flex items-center justify-center gap-1.5`}
                   >
                     <span>{colName}</span>
                     <span className="text-[10px] font-mono opacity-60 bg-black/30 px-1.5 py-0.5 rounded-md font-bold">

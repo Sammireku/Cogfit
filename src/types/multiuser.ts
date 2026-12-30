@@ -1,5 +1,13 @@
 import { AgeBracketKey } from './godot';
 
+export interface CustomThemePreferences {
+  contrast: number; // 1.0, 1.25, 1.5
+  fontScale: number; // 1.0, 1.15, 1.30
+  brightnessMode: 'light' | 'dark' | 'auto';
+  cohortPreset: 'kids' | 'adults' | 'seniors';
+  activeCosmeticTheme?: string;
+}
+
 export interface UserProfileAccount {
   id: string;
   name: string;
@@ -16,6 +24,21 @@ export interface UserProfileAccount {
   streakFreezeCount?: number;
   notificationHour?: number; // Preferred reminder hour (0-23)
   createdAt: number;
+  customThemePrefs?: CustomThemePreferences;
+  neuroCurrency?: number; // Gems/Synaptic tokens balance
+  unlockedThemes?: string[]; // IDs of unlocked cosmetic themes
+  unlockedBadges?: string[]; // IDs of unlocked milestone badges
+  claimedBadgeRewards?: string[]; // IDs of claimed badge rewards
+  gameLevelProgress?: Record<string, { currentLevel: number; maxUnlockedLevel: number; totalStars: number }>;
+  iqAssessment?: {
+    score: number;
+    bpi: number;
+    completedAt: number;
+    roadmapPhase: number;
+    primaryFocus: string;
+    strengths: string[];
+    growthAreas: string[];
+  };
 }
 
 export const PRESET_AVATARS = [

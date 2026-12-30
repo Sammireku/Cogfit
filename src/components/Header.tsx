@@ -14,16 +14,36 @@ import {
   VolumeX,
   Users,
   Camera,
-  Sliders
+  Sliders,
+  Activity,
+  RefreshCw
 } from 'lucide-react';
 import { AgeBracketKey } from '../types/godot';
 import { AGE_BRACKETS } from '../data/profiles';
 import { useAuth } from '../context/AuthContext';
+import { useBackgroundSync } from '../hooks/useBackgroundSync';
 import { triggerHaptic } from '../utils/haptics';
 
 interface HeaderProps {
-  activeGame: 'stroop' | 'memory' | 'nback' | 'speedmatch' | 'taskswitcher' | 'taskmatrix' | 'spatialorientation' | 'wordsynapse' | 'kids' | 'coop';
-  setActiveGame: (game: 'stroop' | 'memory' | 'nback' | 'speedmatch' | 'taskswitcher' | 'taskmatrix' | 'spatialorientation' | 'wordsynapse' | 'kids' | 'coop') => void;
+  activeGame:
+    | 'stroop'
+    | 'memory'
+    | 'nback'
+    | 'speedmatch'
+    | 'taskswitcher'
+    | 'taskmatrix'
+    | 'spatialorientation'
+    | 'wordsynapse'
+    | 'kids'
+    | 'coop'
+    | 'matrixreasoning'
+    | 'spatialgrid'
+    | 'symbolsearch'
+    | 'strooptask'
+    | 'auditorypitch'
+    | 'inhibitionimpulse'
+    | 'complexpattern';
+  setActiveGame: (game: any) => void;
   activeAgeBracket: AgeBracketKey;
   setActiveAgeBracket: (bracket: AgeBracketKey) => void;
   onOpenDashboard: () => void;
@@ -73,6 +93,7 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenMultiUserModal,
 }) => {
   const { user, progress } = useAuth();
+  const { isOnline, isSyncing, pendingCount } = useBackgroundSync();
   const [isAgePickerOpen, setIsAgePickerOpen] = useState(false);
   const [isGameMenuOpen, setIsGameMenuOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
@@ -222,6 +243,26 @@ export const Header: React.FC<HeaderProps> = ({
         {/* RIGHT: UI Options, Accessibility Controls & User Profile Photo Upload */}
         <div className="flex items-center gap-2 shrink-0">
           
+          {/* BPI & Background Sync Quick Button */}
+          <button
+            onClick={() => {
+              triggerHaptic('tap');
+              onOpenDashboard();
+            }}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-950 hover:bg-slate-800 border border-slate-800 hover:border-cyan-500/40 rounded-xl text-xs font-bold transition-all text-white cursor-pointer shadow"
+            title="Open Cognitive Pulse & BPI Dashboard"
+          >
+            <Activity className="w-3.5 h-3.5 text-cyan-400" />
+            <span className="font-mono text-cyan-300 font-black">{Math.round(effectiveBpi)}</span>
+            <span className="text-[10px] text-slate-400 font-mono hidden sm:inline">BPI</span>
+            {pendingCount > 0 && (
+              <span className="flex h-2 w-2 relative">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
+              </span>
+            )}
+          </button>
+
           {/* UI Skins & Accessibility Quick Controls Button */}
           <div className="relative">
             <button

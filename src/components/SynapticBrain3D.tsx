@@ -137,6 +137,102 @@ export const GAME_SYNAPTIC_MAPPINGS: Record<string, GameSynapticPathway> = {
     colorHex: 0xf43f5e,
     colorCss: '#f43f5e',
   },
+  matrixreasoning: {
+    gameId: 'matrixreasoning',
+    gameName: "Raven's Matrix Deduction",
+    primaryRegionName: 'Frontoparietal Fluid Reasoning Hub',
+    primaryLobe: 'frontal',
+    targetRegionName: 'Parietal Pattern Relational Store',
+    targetLobe: 'parietal',
+    neurotransmitter: 'Dopamine & Acetylcholine',
+    cellularEffect: 'Inductive Pattern Synthesis & Relational Abstraction',
+    colorHex: 0xa855f7,
+    colorCss: '#a855f7',
+  },
+  spatialgrid: {
+    gameId: 'spatialgrid',
+    gameName: 'Adaptive Spatial Grid Memory',
+    primaryRegionName: 'Hippocampus & Medial Temporal Cortex',
+    primaryLobe: 'temporal',
+    targetRegionName: 'Posterior Parietal Spatial Buffer',
+    targetLobe: 'parietal',
+    neurotransmitter: 'Acetylcholine & Glutamate',
+    cellularEffect: 'Dynamic Grid Retention & Visuospatial Working Span',
+    colorHex: 0x6366f1,
+    colorCss: '#6366f1',
+  },
+  symbolsearch: {
+    gameId: 'symbolsearch',
+    gameName: 'Rapid Symbol Coding & Search',
+    primaryRegionName: 'Primary & Secondary Visual Cortex (V1-V4)',
+    primaryLobe: 'occipital',
+    targetRegionName: 'Parieto-Frontal Motor Response Hub',
+    targetLobe: 'parietal',
+    neurotransmitter: 'Glutamate & Dopamine',
+    cellularEffect: 'High-Speed Feature Extraction & Rapid Motor Translation',
+    colorHex: 0x10b981,
+    colorCss: '#10b981',
+  },
+  strooptask: {
+    gameId: 'strooptask',
+    gameName: 'Clinical Stroop Inhibition Probe',
+    primaryRegionName: 'Anterior Cingulate Cortex (ACC)',
+    primaryLobe: 'frontal',
+    targetRegionName: 'Dorsolateral Prefrontal Inhibitory Axis',
+    targetLobe: 'frontal',
+    neurotransmitter: 'Norepinephrine & Dopamine',
+    cellularEffect: 'Interference Suppression & High-Demand Attentional Gating',
+    colorHex: 0x06b6d4,
+    colorCss: '#06b6d4',
+  },
+  kids: {
+    gameId: 'kids',
+    gameName: 'Junior Multi-Modal Brain Zone',
+    primaryRegionName: 'Cerebellar Hemispheres & Sensorimotor Axis',
+    primaryLobe: 'cerebellum',
+    targetRegionName: 'Prefrontal Playful Cognition Network',
+    targetLobe: 'frontal',
+    neurotransmitter: 'Dopamine & Serotonin',
+    cellularEffect: 'Early Neural Myelination & Cross-Modal Plasticity',
+    colorHex: 0xec4899,
+    colorCss: '#ec4899',
+  },
+  auditorypitch: {
+    gameId: 'auditorypitch',
+    gameName: 'Auditory Pitch Discrimination',
+    primaryRegionName: 'Superior Temporal Gyrus & Auditory Cortex (A1)',
+    primaryLobe: 'temporal',
+    targetRegionName: 'Inferior Colliculus & Tonotopic Core',
+    targetLobe: 'temporal',
+    neurotransmitter: 'Acetylcholine & Glutamate',
+    cellularEffect: 'Tonotopic Frequency Limen & Micro-Tonal Distinction',
+    colorHex: 0x06b6d4,
+    colorCss: '#06b6d4',
+  },
+  inhibitionimpulse: {
+    gameId: 'inhibitionimpulse',
+    gameName: 'Inhibition Impulse Control',
+    primaryRegionName: 'Ventrolateral Prefrontal Cortex (vlPFC)',
+    primaryLobe: 'frontal',
+    targetRegionName: 'Subthalamic Nucleus & Basal Ganglia Hyperdirect Axis',
+    targetLobe: 'frontal',
+    neurotransmitter: 'Dopamine & Norepinephrine',
+    cellularEffect: 'Motor Action Cancellation & Prepotent Response Gating',
+    colorHex: 0xef4444,
+    colorCss: '#ef4444',
+  },
+  complexpattern: {
+    gameId: 'complexpattern',
+    gameName: 'Complex Pattern Recognition',
+    primaryRegionName: 'Rostrolateral Prefrontal Cortex (rlPFC)',
+    primaryLobe: 'frontal',
+    targetRegionName: 'Inferior Parietal Intraparietal Relational Axis',
+    targetLobe: 'parietal',
+    neurotransmitter: 'Dopamine & Acetylcholine',
+    cellularEffect: 'Hierarchical Multi-Relational Synthesis & Rule Induction',
+    colorHex: 0x8b5cf6,
+    colorCss: '#8b5cf6',
+  },
 };
 
 interface SynapticBrain3DProps {
@@ -151,6 +247,15 @@ interface SynapticBrain3DProps {
     score?: number;
     timestamp: number;
   } | null;
+  onLaunchGame?: (gameId: string) => void;
+  onOpenWhyThisGame?: (gameId: string) => void;
+}
+
+export interface LobeGameDetail {
+  id: string;
+  name: string;
+  domain: string;
+  metricLabel: string;
 }
 
 interface LobeInfo {
@@ -159,6 +264,7 @@ interface LobeInfo {
   color: string;
   hex: number;
   games: string[];
+  gameDetails: LobeGameDetail[];
   neurotransmitter: string;
   role: string;
   densityPercent: number;
@@ -170,7 +276,14 @@ const LOBE_DEFINITIONS: Record<string, LobeInfo> = {
     name: 'Prefrontal Cortex & Frontal Lobe',
     color: '#00f5ff',
     hex: 0x00f5ff,
-    games: ['Stroop Interference', 'Task Switcher', 'Task Matrix'],
+    games: ['Stroop Interference', 'Task Switcher', 'Task Matrix', "Raven's Matrix", 'Clinical Stroop Probe'],
+    gameDetails: [
+      { id: 'stroop', name: 'Stroop Color Clash', domain: 'Inhibitory Control & Selective Focus', metricLabel: '< 390ms Latency' },
+      { id: 'taskswitcher', name: 'Cognitive Task Switcher', domain: 'Rule Set-Shifting & Flexibility', metricLabel: 'Zero Switch Cost' },
+      { id: 'taskmatrix', name: 'Logical Gate Matrix', domain: 'Deductive Boolean Reasoning', metricLabel: 'Tier 5 Matrix' },
+      { id: 'matrixreasoning', name: "Raven's Matrix Reasoning", domain: 'Fluid Intelligence (Gf) Abstraction', metricLabel: 'Beta +1.2 Pattern' },
+      { id: 'strooptask', name: 'Clinical Stroop Probe', domain: 'High-Demand Attentional Inhibition', metricLabel: 'Dynamic IRT EF' },
+    ],
     neurotransmitter: 'Dopamine (Executive Drive)',
     role: 'Cognitive flexibility, set-shifting, working memory manipulation & inhibitory control.',
     densityPercent: 88,
@@ -180,7 +293,13 @@ const LOBE_DEFINITIONS: Record<string, LobeInfo> = {
     name: 'Parietal Lobe (Spatial & Math)',
     color: '#d946ef',
     hex: 0xd946ef,
-    games: ['Task Matrix', 'Spatial Orientation', 'Dual N-Back'],
+    games: ['Task Matrix', 'Spatial Orientation', 'Dual N-Back', 'Adaptive Spatial Grid'],
+    gameDetails: [
+      { id: 'spatialorientation', name: 'Spatial 3D Orientation', domain: 'Mental Rotation & 3D Coordinates', metricLabel: '94% Angle Match' },
+      { id: 'nback', name: 'Dual N-Back Sprint', domain: 'Executive Buffer Manipulation', metricLabel: '2-Back Multi-Modal' },
+      { id: 'taskmatrix', name: 'Logical Gate Matrix', domain: 'Spatial Pattern Inductive Logic', metricLabel: 'High Working Span' },
+      { id: 'spatialgrid', name: 'Adaptive Spatial Grid', domain: 'Spatial Working Memory Capacity (WMC)', metricLabel: 'Level 5 Span' },
+    ],
     neurotransmitter: 'Norepinephrine (Alertness & Attention)',
     role: 'Visuospatial coordinate transformation, mental rotation & quantitative processing.',
     densityPercent: 82,
@@ -190,7 +309,12 @@ const LOBE_DEFINITIONS: Record<string, LobeInfo> = {
     name: 'Temporal Lobe & Hippocampus',
     color: '#10b981',
     hex: 0x10b981,
-    games: ['Memory Grid', 'Word Synapse', 'Sound Matching'],
+    games: ['Memory Grid', 'Word Synapse', 'Adaptive Spatial Grid'],
+    gameDetails: [
+      { id: 'memory', name: 'Memory Grid Matrix', domain: 'Visuospatial Working Memory Span', metricLabel: 'Level 4 Span' },
+      { id: 'wordsynapse', name: 'Word Synapse Sprint', domain: 'Semantic Retrieval & Fluency', metricLabel: '14 Synapses/min' },
+      { id: 'spatialgrid', name: 'Adaptive Spatial Grid', domain: 'Hippocampal Memory Consolidation', metricLabel: 'Coordinate Trace' },
+    ],
     neurotransmitter: 'Acetylcholine (Synaptic Encoding)',
     role: 'Episodic memory consolidation, lexical retrieval & semantic neural networks.',
     densityPercent: 79,
@@ -200,7 +324,12 @@ const LOBE_DEFINITIONS: Record<string, LobeInfo> = {
     name: 'Occipital Lobe (Visual Processing)',
     color: '#f59e0b',
     hex: 0xf59e0b,
-    games: ['Speed Match', 'Shadow Match', 'Pattern Explorer'],
+    games: ['Speed Match', 'Rapid Symbol Search', 'Spatial 3D Orientation'],
+    gameDetails: [
+      { id: 'speedmatch', name: 'Saccadic Speed Match', domain: 'Perceptual Speed & Visual Discrimination', metricLabel: '320ms Rapid Scan' },
+      { id: 'symbolsearch', name: 'Rapid Symbol Search', domain: 'Digit-Symbol Coding & Processing Speed (Gs)', metricLabel: '480ms Match' },
+      { id: 'spatialorientation', name: 'Spatial 3D Orientation', domain: 'Visual Coordinate Transformation', metricLabel: '94% Precision' },
+    ],
     neurotransmitter: 'Glutamate (Fast Sensory Transmission)',
     role: 'Ultra-fast visual feature discrimination, edge detection & spatial contrast.',
     densityPercent: 91,
@@ -210,7 +339,11 @@ const LOBE_DEFINITIONS: Record<string, LobeInfo> = {
     name: 'Cerebellum & Brainstem Axis',
     color: '#f43f5e',
     hex: 0xf43f5e,
-    games: ['Parent-Child Duo Sync', 'Motor Cadence', 'Tremor Snap'],
+    games: ['Parent-Child Duo Sync', 'Junior Brain Zone'],
+    gameDetails: [
+      { id: 'coop', name: 'Parent-Child Duo Sync', domain: 'Social Inter-Brain Synchrony', metricLabel: '98% Coupled Timing' },
+      { id: 'kids', name: 'Junior Brain Zone', domain: 'Sensorimotor & Early Plasticity Play', metricLabel: 'Multimodal Fun' },
+    ],
     neurotransmitter: 'GABA (Motor Timing & Inhibition)',
     role: 'Micro-timing coordination, motor error correction & dual-player synchrony.',
     densityPercent: 85,
@@ -224,6 +357,8 @@ export const SynapticBrain3D: React.FC<SynapticBrain3DProps> = ({
   activeGame = 'stroop',
   theme = 'neumorphic',
   lastCompletedGame = null,
+  onLaunchGame,
+  onOpenWhyThisGame,
 }) => {
   const mountRef = useRef<HTMLDivElement>(null);
   const [selectedLobe, setSelectedLobe] = useState<string>('frontal');
@@ -259,14 +394,17 @@ export const SynapticBrain3D: React.FC<SynapticBrain3DProps> = ({
     if (!container) return;
 
     const width = container.clientWidth || 600;
-    const height = 440;
+    const height = container.clientHeight || 540;
 
     // Scene & Camera
     const scene = new THREE.Scene();
     sceneRef.current = scene;
 
-    const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 1000);
-    camera.position.set(0, 5, 26);
+    const aspect = width / height;
+    const camera = new THREE.PerspectiveCamera(45, aspect, 0.1, 1000);
+    const baseDistance = aspect < 1 ? 28 / aspect : 28;
+    camera.position.set(0, 0, baseDistance);
+    camera.lookAt(0, 0, 0);
     cameraRef.current = camera;
 
     // WebGL Renderer
@@ -277,8 +415,10 @@ export const SynapticBrain3D: React.FC<SynapticBrain3DProps> = ({
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
-    // Root Brain Transformation Group
+    // Root Brain Transformation Group - Centered and scaled 1.7x
     const brainGroup = new THREE.Group();
+    brainGroup.position.set(0, 0.2, 0); // Center brain's geometric mass to origin (0, 0, 0)
+    brainGroup.scale.set(1.7, 1.7, 1.7); // 1.7x bigger than the baseline scale
     scene.add(brainGroup);
     brainGroupRef.current = brainGroup;
 
@@ -287,21 +427,21 @@ export const SynapticBrain3D: React.FC<SynapticBrain3DProps> = ({
     brainGroup.add(firingEffectsGroup);
     firingEffectsGroupRef.current = firingEffectsGroup;
 
-    // Ambient & Point Lighting
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.85);
+    // Ambient & Point Lighting calibrated for 1.7x model
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.95);
     scene.add(ambientLight);
 
-    const pointLight = new THREE.PointLight(0x00f5ff, 2, 50);
-    pointLight.position.set(10, 15, 15);
+    const pointLight = new THREE.PointLight(0x00f5ff, 2.5, 75);
+    pointLight.position.set(17, 22, 22);
     scene.add(pointLight);
 
-    const secondaryLight = new THREE.PointLight(0xd946ef, 2, 50);
-    secondaryLight.position.set(-10, -10, 15);
+    const secondaryLight = new THREE.PointLight(0xd946ef, 2.5, 75);
+    secondaryLight.position.set(-17, -17, 22);
     scene.add(secondaryLight);
 
     // Dynamic Firing Flash Light
-    const firingLight = new THREE.PointLight(0xffffff, 0, 40);
-    firingLight.position.set(0, 0, 10);
+    const firingLight = new THREE.PointLight(0xffffff, 0, 60);
+    firingLight.position.set(0, 0, 16);
     scene.add(firingLight);
     firingLightRef.current = firingLight;
 
@@ -385,10 +525,10 @@ export const SynapticBrain3D: React.FC<SynapticBrain3DProps> = ({
     geometry.setAttribute('size', new THREE.BufferAttribute(sizes, 1));
 
     const particleMaterial = new THREE.PointsMaterial({
-      size: 0.28,
+      size: 0.35,
       vertexColors: true,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.88,
       blending: THREE.AdditiveBlending,
     });
 
@@ -542,12 +682,26 @@ export const SynapticBrain3D: React.FC<SynapticBrain3DProps> = ({
 
     animate();
 
+    const onDoubleClick = () => {
+      triggerHaptic('tap');
+      if (brainGroupRef.current) {
+        brainGroupRef.current.rotation.set(0, 0, 0);
+      }
+    };
+
+    domElement.addEventListener('dblclick', onDoubleClick);
+
     const handleResize = () => {
       if (!container || !rendererRef.current || !cameraRef.current) return;
-      const newWidth = container.clientWidth;
-      cameraRef.current.aspect = newWidth / height;
+      const newWidth = container.clientWidth || 600;
+      const newHeight = container.clientHeight || 540;
+      const newAspect = newWidth / newHeight;
+      cameraRef.current.aspect = newAspect;
+      const distance = newAspect < 1 ? 28 / newAspect : 28;
+      cameraRef.current.position.set(0, 0, distance);
+      cameraRef.current.lookAt(0, 0, 0);
       cameraRef.current.updateProjectionMatrix();
-      rendererRef.current.setSize(newWidth, height);
+      rendererRef.current.setSize(newWidth, newHeight);
     };
 
     window.addEventListener('resize', handleResize);
@@ -561,6 +715,7 @@ export const SynapticBrain3D: React.FC<SynapticBrain3DProps> = ({
       domElement.removeEventListener('touchstart', onTouchStart);
       window.removeEventListener('touchmove', onTouchMove);
       window.removeEventListener('touchend', onTouchEnd);
+      domElement.removeEventListener('dblclick', onDoubleClick);
       renderer.dispose();
       geometry.dispose();
       particleMaterial.dispose();
@@ -738,6 +893,20 @@ export const SynapticBrain3D: React.FC<SynapticBrain3DProps> = ({
           <button
             onClick={() => {
               triggerHaptic('tap');
+              if (brainGroupRef.current) {
+                brainGroupRef.current.rotation.set(0, 0, 0);
+              }
+            }}
+            className="px-3 py-1.5 rounded-xl text-xs font-mono font-bold flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-cyan-300 border border-slate-800 hover:border-cyan-500/40 transition-all cursor-pointer shadow-sm"
+            title="Center 3D brain model and reset orientation"
+          >
+            <Maximize2 className="w-3.5 h-3.5 text-cyan-400" />
+            <span>Center Brain (1.7x)</span>
+          </button>
+
+          <button
+            onClick={() => {
+              triggerHaptic('tap');
               setIsRotating(!isRotating);
             }}
             className={`px-3 py-1.5 rounded-xl text-xs font-mono font-bold flex items-center gap-1.5 transition-all border cursor-pointer ${
@@ -759,13 +928,14 @@ export const SynapticBrain3D: React.FC<SynapticBrain3DProps> = ({
         </div>
       </div>
 
-      {/* 3D WebGL Canvas Stage */}
-      <div className="relative w-full h-[420px] rounded-2xl bg-gradient-to-b from-slate-900/60 via-slate-950 to-black border border-slate-800/80 overflow-hidden cursor-grab active:cursor-grabbing flex items-center justify-center">
-        <div ref={mountRef} className="w-full h-full" />
+      {/* 3D WebGL Canvas Stage - Centered & 1.7x Enhanced Viewport */}
+      <div className="relative w-full h-[540px] sm:h-[600px] rounded-3xl bg-gradient-to-b from-slate-900/80 via-slate-950 to-black border border-slate-800/80 overflow-hidden cursor-grab active:cursor-grabbing flex items-center justify-center shadow-2xl">
+        <div ref={mountRef} className="w-full h-full flex items-center justify-center" />
 
-        {/* Drag Hint Overlay */}
-        <div className="absolute bottom-3 left-3 bg-slate-950/85 backdrop-blur-md px-3 py-1.5 rounded-xl border border-slate-800 text-[10px] font-mono text-slate-400 pointer-events-none flex items-center gap-1.5">
-          <span>👆 Drag to rotate in 3D • Double tap to center</span>
+        {/* Drag Hint Overlay & 1.7x Scale Badge */}
+        <div className="absolute bottom-3 left-3 bg-slate-950/90 backdrop-blur-md px-3.5 py-1.5 rounded-xl border border-slate-800 text-[10px] font-mono text-slate-300 pointer-events-none flex items-center gap-2 shadow-lg">
+          <span className="w-2 h-2 rounded-full bg-cyan-400 animate-ping" />
+          <span>👆 Drag to rotate • Double-click to center • <strong>1.7x Zoom Centered</strong></span>
         </div>
 
         {/* Synaptic Firing Live Banner Alert */}
@@ -834,7 +1004,7 @@ export const SynapticBrain3D: React.FC<SynapticBrain3DProps> = ({
           </span>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
           {[
             { id: 'memory', label: '🧠 Memory ➔ Hippocampus', color: 'text-emerald-400' },
             { id: 'stroop', label: '⚡ Stroop ➔ Prefrontal', color: 'text-cyan-400' },
@@ -843,7 +1013,16 @@ export const SynapticBrain3D: React.FC<SynapticBrain3DProps> = ({
             { id: 'taskswitcher', label: '🔄 Switcher ➔ Frontal', color: 'text-sky-400' },
             { id: 'taskmatrix', label: '🧩 Matrix ➔ Frontoparietal', color: 'text-teal-400' },
             { id: 'wordsynapse', label: '📖 Word Synapse ➔ Temporal', color: 'text-green-400' },
+            { id: 'spatialorientation', label: '📐 Spatial 3D ➔ Precuneus', color: 'text-purple-400' },
+            { id: 'matrixreasoning', label: '🔮 Raven Matrix ➔ Fluid Gf', color: 'text-violet-400' },
+            { id: 'spatialgrid', label: '🌐 Spatial Grid ➔ Parietal WMC', color: 'text-indigo-400' },
+            { id: 'symbolsearch', label: '🔣 Symbol Search ➔ Occipital Gs', color: 'text-emerald-300' },
+            { id: 'strooptask', label: '🎯 Stroop Probe ➔ Prefrontal EF', color: 'text-cyan-300' },
+            { id: 'auditorypitch', label: '🎵 Pitch ➔ Auditory A1 (Ga)', color: 'text-cyan-400' },
+            { id: 'inhibitionimpulse', label: '🛑 Go/No-Go ➔ vlPFC & STN', color: 'text-red-400' },
+            { id: 'complexpattern', label: '🧬 Pattern ➔ Frontoparietal', color: 'text-purple-300' },
             { id: 'coop', label: '🤝 Co-Op ➔ Cerebellum', color: 'text-rose-400' },
+            { id: 'kids', label: '🎈 Kids Zone ➔ Sensorimotor', color: 'text-pink-400' },
           ].map((item) => (
             <button
               key={item.id}
@@ -934,31 +1113,77 @@ export const SynapticBrain3D: React.FC<SynapticBrain3DProps> = ({
 
         <p className="text-xs text-slate-300 leading-relaxed">{activeLobe.role}</p>
 
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-          <div>
-            <span className="text-[10px] font-mono text-slate-400 block uppercase mb-1">
-              Active Targeted Mini-Games:
+        {/* Interactive Functional Games for This Lobe */}
+        <div className="space-y-2 pt-2 border-t border-slate-800/80">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-mono text-cyan-400 font-bold uppercase flex items-center gap-1.5">
+              <Zap className="w-3.5 h-3.5 text-amber-400" />
+              <span>Train This Anatomical Lobe ({activeLobe.gameDetails.length} Modules):</span>
             </span>
-            <div className="flex items-center gap-1.5 flex-wrap">
-              {activeLobe.games.map((g) => (
-                <span
-                  key={g}
-                  className="px-2 py-0.5 rounded-lg bg-slate-950 border border-slate-800 text-[10px] font-bold text-cyan-300 font-mono"
-                >
-                  ✓ {g}
-                </span>
-              ))}
-            </div>
+            <span className="text-[10px] font-mono text-slate-400">
+              Direct Launch &amp; Psychometric Analysis
+            </span>
           </div>
 
-          <div className="text-right shrink-0">
-            <span className="text-[10px] font-mono text-slate-400 block uppercase">
-              Neuroplasticity Gain
-            </span>
-            <span className="text-xs font-black text-emerald-400 font-mono">
-              +{Math.round((currentBPI / 1000) * 18)}% Myelination Rate
-            </span>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            {activeLobe.gameDetails.map((game) => (
+              <div
+                key={game.id}
+                className="p-3 rounded-xl bg-slate-950 border border-slate-800 hover:border-slate-700 transition-all flex flex-col justify-between gap-2"
+              >
+                <div>
+                  <div className="flex items-start justify-between gap-1.5">
+                    <h5 className="text-xs font-black text-white">{game.name}</h5>
+                    <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 text-emerald-400 font-bold shrink-0">
+                      {game.metricLabel}
+                    </span>
+                  </div>
+                  <p className="text-[10px] text-slate-400 mt-0.5 leading-snug">
+                    {game.domain}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-1.5 pt-1">
+                  {onOpenWhyThisGame && (
+                    <button
+                      onClick={() => onOpenWhyThisGame(game.id)}
+                      className="px-2 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-850 border border-slate-800 text-[10px] font-mono text-slate-300 hover:text-white transition-all flex items-center gap-1 cursor-pointer"
+                      title="Learn clinical paradigm & real-world transfer"
+                    >
+                      <Info className="w-3 h-3 text-cyan-400" />
+                      <span>Why?</span>
+                    </button>
+                  )}
+
+                  {onLaunchGame && (
+                    <button
+                      onClick={() => {
+                        triggerHaptic('correct');
+                        onLaunchGame(game.id);
+                      }}
+                      className="flex-1 py-1.5 px-2.5 rounded-lg bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-black text-[10px] uppercase font-mono tracking-wider transition-all flex items-center justify-center gap-1 cursor-pointer shadow active:scale-95"
+                    >
+                      <Zap className="w-3 h-3 fill-current" />
+                      <span>Train Lobe</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
           </div>
+        </div>
+
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1 border-t border-slate-800/60 text-[11px] font-mono text-slate-400">
+          <span>
+            Targeted Neuro-Transmitter:{' '}
+            <strong className="text-amber-300">{activeLobe.neurotransmitter}</strong>
+          </span>
+          <span>
+            Regional Myelination Rate:{' '}
+            <strong className="text-emerald-400">
+              +{Math.round((currentBPI / 1000) * 18)}% Acceleration
+            </strong>
+          </span>
         </div>
       </div>
     </div>

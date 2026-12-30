@@ -35,7 +35,7 @@ export interface UserProgressData {
 export interface TrialLog {
   id?: string;
   userId: string;
-  gameType: 'stroop' | 'memory' | 'nback' | 'speedmatch' | 'shadowmatch' | 'patternexplorer';
+  gameType: string;
   isCorrect: boolean;
   latencyMs: number;
   profileType: ProfileType;

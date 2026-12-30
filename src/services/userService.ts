@@ -217,7 +217,7 @@ export function subscribeUserProgress(
 // Record trial to Firestore
 export async function recordGameTrialToFirestore(
   uid: string,
-  gameType: 'stroop' | 'memory' | 'nback' | 'speedmatch' | 'shadowmatch' | 'patternexplorer',
+  gameType: string,
   isCorrect: boolean,
   latencyMs: number,
   profileType: ProfileType,

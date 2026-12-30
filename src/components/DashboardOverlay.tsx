@@ -27,6 +27,11 @@ import { saveAudioPreference } from '../services/userService';
 import { GlobalLeaderboard } from './GlobalLeaderboard';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { BrainRoadmap } from './BrainRoadmap';
+import { CognitivePulse } from './CognitivePulse';
+import { useBackgroundSync } from '../hooks/useBackgroundSync';
+import { FamilyCirclesDashboard } from './FamilyCirclesDashboard';
+import { ThemeSettingsPanel } from './ThemeSettingsPanel';
+import { UserProfileAccount } from '../types/multiuser';
 
 interface DashboardOverlayProps {
   isOpen: boolean;
@@ -40,6 +45,12 @@ interface DashboardOverlayProps {
   setSoundEnabled: (enabled: boolean) => void;
   onOpenTutorial: () => void;
   onSignInClick: () => void;
+  profiles?: UserProfileAccount[];
+  activeProfileId?: string;
+  onSwitchProfile?: (id: string) => void;
+  onUpdateProfile?: (updated: UserProfileAccount) => void;
+  onOpenMultiUserModal?: () => void;
+  onOpenCognitiveChallenge?: () => void;
 }
 
 export const DashboardOverlay: React.FC<DashboardOverlayProps> = ({
@@ -54,10 +65,17 @@ export const DashboardOverlay: React.FC<DashboardOverlayProps> = ({
   setSoundEnabled,
   onOpenTutorial,
   onSignInClick,
+  profiles = [],
+  activeProfileId = '',
+  onSwitchProfile,
+  onUpdateProfile,
+  onOpenMultiUserModal,
+  onOpenCognitiveChallenge,
 }) => {
   const { user, profile, progress, logout } = useAuth();
+  const { isOnline, isSyncing, pendingCount, lastSyncedAt, triggerSync } = useBackgroundSync();
   const [isSavingAudio, setIsSavingAudio] = useState(false);
-  const [activeTab, setActiveTab] = useState<'performance' | 'roadmap' | 'coaching' | 'leaderboard'>('roadmap');
+  const [activeTab, setActiveTab] = useState<'roadmap' | 'performance' | 'family' | 'themes' | 'coaching' | 'leaderboard'>('roadmap');
   const [showIOSGuide, setShowIOSGuide] = useState(false);
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
 
@@ -174,7 +192,7 @@ export const DashboardOverlay: React.FC<DashboardOverlayProps> = ({
         </div>
 
         {/* Tab Selection Switch */}
-        <div className="grid grid-cols-4 p-1 bg-slate-950 rounded-xl border border-slate-800/80 shrink-0">
+        <div className="grid grid-cols-3 sm:grid-cols-6 p-1 bg-slate-950 rounded-xl border border-slate-800/80 shrink-0 gap-1">
           <button
             onClick={() => setActiveTab('roadmap')}
             className={`py-2 text-[10px] sm:text-xs font-bold rounded-lg transition-all cursor-pointer ${
@@ -194,6 +212,26 @@ export const DashboardOverlay: React.FC<DashboardOverlayProps> = ({
             }`}
           >
             Metrics 📈
+          </button>
+          <button
+            onClick={() => setActiveTab('family')}
+            className={`py-2 text-[10px] sm:text-xs font-bold rounded-lg transition-all cursor-pointer ${
+              activeTab === 'family'
+                ? 'bg-indigo-600 text-white shadow-md font-black'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            Family 👨‍👩‍👧‍👦
+          </button>
+          <button
+            onClick={() => setActiveTab('themes')}
+            className={`py-2 text-[10px] sm:text-xs font-bold rounded-lg transition-all cursor-pointer ${
+              activeTab === 'themes'
+                ? 'bg-purple-600 text-white shadow-md font-black'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            Themes 🎨
           </button>
           <button
             onClick={() => setActiveTab('coaching')}
@@ -225,6 +263,39 @@ export const DashboardOverlay: React.FC<DashboardOverlayProps> = ({
               activeAgeBracket={activeAgeBracket}
               cognitiveIndex={profile?.cognitiveIndex || progress?.cognitiveIndex}
             />
+          </div>
+        ) : activeTab === 'family' ? (
+          <div className="flex-1 flex flex-col justify-start">
+            <FamilyCirclesDashboard
+              profiles={profiles}
+              activeProfileId={activeProfileId}
+              onSwitchProfile={(id) => onSwitchProfile && onSwitchProfile(id)}
+              onOpenMultiUserModal={onOpenMultiUserModal}
+            />
+          </div>
+        ) : activeTab === 'themes' ? (
+          <div className="flex-1 flex flex-col justify-start">
+            {onUpdateProfile && (
+              <ThemeSettingsPanel
+                activeProfile={
+                  profiles.find((p) => p.id === activeProfileId) ||
+                  profiles[0] || {
+                    id: 'temp',
+                    name: 'Player 1',
+                    role: 'parent',
+                    ageBracket: activeAgeBracket,
+                    avatarUrl: '',
+                    avatarType: 'preset',
+                    bpi,
+                    tier,
+                    unlockedTodayLevel: 1,
+                    levelScores: {},
+                    createdAt: Date.now(),
+                  }
+                }
+                onUpdateProfile={onUpdateProfile}
+              />
+            )}
           </div>
         ) : activeTab === 'performance' ? (
           <div className="flex-1 flex flex-col justify-start space-y-4">
@@ -303,6 +374,38 @@ export const DashboardOverlay: React.FC<DashboardOverlayProps> = ({
                 </div>
               </div>
             </div>
+
+            {/* Service Worker Background Sync Persistence Banner */}
+            <div className="bg-slate-950/80 p-3 rounded-2xl border border-slate-800 flex items-center justify-between text-xs">
+              <div className="flex items-center gap-2.5">
+                <div className={`w-2.5 h-2.5 rounded-full ${isOnline ? (pendingCount > 0 ? 'bg-amber-400 animate-pulse' : 'bg-emerald-400') : 'bg-rose-500'}`} />
+                <div>
+                  <div className="font-bold flex items-center gap-1.5 text-white">
+                    <span>Background Sync Service</span>
+                    <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-slate-900 border border-slate-700 text-slate-300">
+                      {isOnline ? (pendingCount > 0 ? `${pendingCount} Queued` : 'Cloud Synced') : 'Offline Storage'}
+                    </span>
+                  </div>
+                  <span className="text-[10px] text-slate-400">
+                    {pendingCount > 0
+                      ? `Trials queued locally. Will push to Firebase upon reconnection.`
+                      : `BPI updates and trial logs persistently synced to Firebase.`}
+                  </span>
+                </div>
+              </div>
+              {isOnline && pendingCount > 0 && (
+                <button
+                  onClick={() => triggerSync()}
+                  disabled={isSyncing}
+                  className="px-2.5 py-1 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs font-mono transition-all disabled:opacity-50"
+                >
+                  {isSyncing ? 'Syncing...' : 'Sync Now'}
+                </button>
+              )}
+            </div>
+
+            {/* Cognitive Pulse: Real-Time Last 10 Trials Processing Consistency */}
+            <CognitivePulse history={history} />
 
             {/* D3.js Line Chart for BPI Progression */}
             <BpiProgressionChart currentBpi={bpi} />

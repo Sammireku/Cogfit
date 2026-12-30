@@ -9,6 +9,55 @@ const STORAGE_KEY_ENABLED = 'cogfit_notifications_enabled';
 const STORAGE_KEY_HOUR = 'cogfit_notification_hour';
 const STORAGE_KEY_LAST_SENT = 'cogfit_notification_last_sent';
 const STORAGE_KEY_PROACTIVE_LAST_SENT = 'cogfit_proactive_alert_last_sent';
+const STORAGE_KEY_QUIET_HOURS_ENABLED = 'cogfit_quiet_hours_enabled';
+const STORAGE_KEY_QUIET_HOURS_START = 'cogfit_quiet_hours_start';
+const STORAGE_KEY_QUIET_HOURS_END = 'cogfit_quiet_hours_end';
+
+export interface QuietHoursConfig {
+  enabled: boolean;
+  startHour: number; // e.g. 22 for 10 PM
+  endHour: number;   // e.g. 8 for 8 AM
+}
+
+/**
+ * Returns whether notifications should be suppressed due to quiet / sleep hours
+ */
+export function getQuietHoursConfig(): QuietHoursConfig {
+  try {
+    const enabled = localStorage.getItem(STORAGE_KEY_QUIET_HOURS_ENABLED) !== 'false'; // default true
+    const startHour = parseInt(localStorage.getItem(STORAGE_KEY_QUIET_HOURS_START) || '22', 10);
+    const endHour = parseInt(localStorage.getItem(STORAGE_KEY_QUIET_HOURS_END) || '8', 10);
+    return { enabled, startHour, endHour };
+  } catch {
+    return { enabled: true, startHour: 22, endHour: 8 };
+  }
+}
+
+export function setQuietHoursConfig(config: QuietHoursConfig): void {
+  try {
+    localStorage.setItem(STORAGE_KEY_QUIET_HOURS_ENABLED, String(config.enabled));
+    localStorage.setItem(STORAGE_KEY_QUIET_HOURS_START, String(config.startHour));
+    localStorage.setItem(STORAGE_KEY_QUIET_HOURS_END, String(config.endHour));
+  } catch {
+    // Ignore storage quota
+  }
+}
+
+/**
+ * Evaluates whether current system time falls within the configured quiet hours
+ */
+export function isWithinQuietHours(): boolean {
+  const config = getQuietHoursConfig();
+  if (!config.enabled) return false;
+
+  const currentHour = new Date().getHours();
+  // Case 1: Overnight span (e.g. 22:00 to 08:00)
+  if (config.startHour > config.endHour) {
+    return currentHour >= config.startHour || currentHour < config.endHour;
+  }
+  // Case 2: Same-day span (e.g. 13:00 to 15:00)
+  return currentHour >= config.startHour && currentHour < config.endHour;
+}
 
 export interface CognitiveTargetRecommendation {
   regionKey: 'pfc' | 'temporal' | 'parietal' | 'occipital' | 'frontoparietal' | 'wernicke';
@@ -261,6 +310,7 @@ export function triggerTestNotification(peakHourLabel: string = '10:00 AM'): boo
  */
 export function checkAndTriggerDailyReminder(peakHour: number = 10): boolean {
   if (!areNotificationsEnabled()) return false;
+  if (isWithinQuietHours()) return false; // Respect quiet/sleep hours
 
   const todayStr = new Date().toISOString().split('T')[0];
   const lastSent = localStorage.getItem(STORAGE_KEY_LAST_SENT);
@@ -317,6 +367,7 @@ export function checkAndTriggerProactiveBpiReminder(
   levelScores?: Record<string, { score: number; accuracy: number; passed: boolean }>
 ): boolean {
   if (!areNotificationsEnabled()) return false;
+  if (isWithinQuietHours()) return false; // Suppress during quiet sleep hours
 
   // Only fire if current BPI is below rolling average
   if (currentBPI >= sevenDayAverage) return false;

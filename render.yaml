@@ -1,0 +1,49 @@
+# Render Blueprint for Cogfit (Vite + React PWA Static Site)
+# Docs: https://render.com/docs/blueprint-spec
+#
+# Notes:
+# - Uses `npm install --include=dev` because the repo ships with bun.lock (no package-lock.json)
+#   and devDependencies (vite, vite-plugin-pwa, typescript, @tailwindcss/vite) are required to build.
+# - Add your Render domain (*.onrender.com) to Firebase Authentication -> Authorized domains
+#   if you use Google Sign-In in production.
+# - AI challenge generation in src/services/aiGameService.ts falls back automatically to the
+#   built-in RecycledGameContainer when no backend /api/gemini/generate-task server is deployed.
+
+services:
+  - type: web
+    name: cogfit-brain-training
+    runtime: static
+    buildCommand: npm install --include=dev --no-audit --no-fund && npm run build
+    staticPublishPath: ./dist
+    pullRequestPreviewsEnabled: true
+    envVars:
+      - key: NODE_VERSION
+        value: 22.24.0
+      - key: NODE_ENV
+        value: production
+    headers:
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+      - path: /index.html
+        name: Cache-Control
+        value: no-cache, no-store, must-revalidate
+      - path: /sw.js
+        name: Cache-Control
+        value: no-cache, no-store, must-revalidate
+      - path: /registerSW.js
+        name: Cache-Control
+        value: no-cache, no-store, must-revalidate
+      - path: /manifest.webmanifest
+        name: Cache-Control
+        value: no-cache, no-store, must-revalidate
+      - path: /assets/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html

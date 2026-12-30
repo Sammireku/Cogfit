@@ -1,12 +1,23 @@
 import React, { useEffect, useState } from 'react';
 import confetti from 'canvas-confetti';
-import { Award, Zap, Sparkles, ArrowRight } from 'lucide-react';
+import { Award, Zap, Sparkles, ArrowRight, Brain, Target, Activity } from 'lucide-react';
 
-interface LevelUpCelebrationProps {
+export interface LevelUpCelebrationProps {
   newTier: number;
   isOpen: boolean;
   onClose: () => void;
   soundEnabled: boolean;
+  lastPlayedGameId?: string;
+  gameCatalog?: Array<{
+    id: string;
+    name: string;
+    category: string;
+    domain: string;
+    icon: string;
+    color: string;
+    badge: string;
+    region: string;
+  }>;
 }
 
 interface Particle {
@@ -25,9 +36,17 @@ export const LevelUpCelebration: React.FC<LevelUpCelebrationProps> = ({
   isOpen,
   onClose,
   soundEnabled,
+  lastPlayedGameId,
+  gameCatalog = [],
 }) => {
   const [particles, setParticles] = useState<Particle[]>([]);
   const [animate, setAnimate] = useState(false);
+
+  // Find matching game metadata from catalog
+  const game = gameCatalog.find((g) => g.id === lastPlayedGameId);
+  const domainTitle = game ? `${game.badge} Increased!` : 'Cognitive Capacity Upgraded!';
+  const domainCategory = game?.domain || 'Executive Cognitive Function';
+  const neuralRegion = game?.region || 'Prefrontal Cortical Networks';
 
   useEffect(() => {
     if (!isOpen) {
@@ -169,9 +188,42 @@ export const LevelUpCelebration: React.FC<LevelUpCelebrationProps> = ({
           <h2 className="text-3xl font-black tracking-tight text-white uppercase bg-gradient-to-r from-blue-400 via-indigo-300 to-emerald-400 bg-clip-text text-transparent">
             Tier Level Up!
           </h2>
-          <p className="text-sm text-slate-400">
-            Fantastic progress! Your sustained accuracy and reaction speed have earned you a higher tier.
+          <p className="text-xs text-slate-400">
+            Sustained accuracy and reaction velocity unlocked an upgraded cognitive tier.
           </p>
+        </div>
+
+        {/* Dynamic Cognitive Domain Improvement Card */}
+        <div className="bg-gradient-to-br from-indigo-950/80 via-slate-950 to-blue-950/80 rounded-2xl border border-cyan-500/40 p-4 text-left space-y-2 shadow-lg relative overflow-hidden">
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] font-mono text-cyan-400 font-bold uppercase tracking-wider flex items-center gap-1.5">
+              <Brain className="w-3.5 h-3.5 text-cyan-400" />
+              <span>Target Neural Substrate</span>
+            </span>
+            {game && (
+              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-400/30">
+                {game.icon} {game.name}
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <Zap className="w-5 h-5 text-amber-400 fill-amber-400 shrink-0 animate-pulse" />
+            <h3 className="text-base font-black text-emerald-300 tracking-tight">
+              {domainTitle}
+            </h3>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 pt-1 border-t border-slate-800/80 text-[10px] font-mono">
+            <div>
+              <span className="text-slate-500 block">Domain</span>
+              <span className="text-slate-200 font-bold block truncate">{domainCategory}</span>
+            </div>
+            <div>
+              <span className="text-slate-500 block">Region Stimulated</span>
+              <span className="text-indigo-300 font-bold block truncate">{neuralRegion}</span>
+            </div>
+          </div>
         </div>
 
         {/* Highlighted New Tier Banner */}

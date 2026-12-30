@@ -11,7 +11,9 @@ import {
   AlertCircle,
   CheckCircle2,
   Info,
-  ChevronRight
+  ChevronRight,
+  Moon,
+  ShieldCheck
 } from 'lucide-react';
 import { GameTrialResult } from '../types/godot';
 import {
@@ -22,7 +24,10 @@ import {
   getPreferredNotificationHour,
   setPreferredNotificationHour,
   triggerTestNotification,
-  triggerTestProactiveBpiReminder
+  triggerTestProactiveBpiReminder,
+  getQuietHoursConfig,
+  setQuietHoursConfig,
+  QuietHoursConfig
 } from '../utils/notifications';
 import { triggerHaptic } from '../utils/haptics';
 
@@ -65,6 +70,14 @@ export const PeakCognitiveHoursForecast: React.FC<PeakCognitiveHoursForecastProp
   const [testNotificationSent, setTestNotificationSent] = useState<boolean>(false);
   const [proactiveNotificationSent, setProactiveNotificationSent] = useState<boolean>(false);
   const [scheduledHour, setScheduledHour] = useState<number>(getPreferredNotificationHour());
+  const [quietHours, setQuietHours] = useState<QuietHoursConfig>(getQuietHoursConfig());
+
+  const handleUpdateQuietHours = (newConfig: Partial<QuietHoursConfig>) => {
+    const updated = { ...quietHours, ...newConfig };
+    setQuietHours(updated);
+    setQuietHoursConfig(updated);
+    triggerHaptic('tap');
+  };
 
   // Derive personalized circadian curve from real history if available
   const hourlyPerformance = useMemo(() => {
@@ -238,6 +251,70 @@ export const PeakCognitiveHoursForecast: React.FC<PeakCognitiveHoursForecastProp
             </span>
           </div>
         )}
+
+        {/* Quiet Hours & Sleep Schedule Protection */}
+        <div className="p-3 rounded-2xl bg-slate-950/90 border border-slate-800 space-y-2.5">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Moon className="w-4 h-4 text-indigo-400" />
+              <span className="text-xs font-bold text-white font-mono uppercase">
+                Quiet Hours / Sleep Protection:
+              </span>
+            </div>
+            <label className="relative inline-flex items-center cursor-pointer">
+              <input
+                type="checkbox"
+                checked={quietHours.enabled}
+                onChange={(e) => handleUpdateQuietHours({ enabled: e.target.checked })}
+                className="sr-only peer"
+              />
+              <div className="w-8 h-4 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-indigo-600" />
+            </label>
+          </div>
+
+          <p className="text-[11px] text-slate-400 leading-relaxed">
+            Suppresses all circadian reminders and proactive BPI dip pushes during sleep or school hours
+            so notifications never disrupt rest or focus.
+          </p>
+
+          {quietHours.enabled && (
+            <div className="flex items-center gap-3 text-xs font-mono pt-1">
+              <div className="flex items-center gap-1.5">
+                <span className="text-slate-400 text-[10px] uppercase">Mute From:</span>
+                <select
+                  value={quietHours.startHour}
+                  onChange={(e) => handleUpdateQuietHours({ startHour: parseInt(e.target.value, 10) })}
+                  className="bg-slate-900 border border-slate-700 text-white rounded-lg px-2 py-1 text-xs font-mono cursor-pointer"
+                >
+                  {[20, 21, 22, 23, 0].map((h) => (
+                    <option key={h} value={h}>
+                      {formatHour(h)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <span className="text-slate-400 text-[10px] uppercase">Until:</span>
+                <select
+                  value={quietHours.endHour}
+                  onChange={(e) => handleUpdateQuietHours({ endHour: parseInt(e.target.value, 10) })}
+                  className="bg-slate-900 border border-slate-700 text-white rounded-lg px-2 py-1 text-xs font-mono cursor-pointer"
+                >
+                  {[6, 7, 8, 9, 10].map((h) => (
+                    <option key={h} value={h}>
+                      {formatHour(h)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <span className="text-[10px] text-emerald-400 font-bold ml-auto">
+                ✓ Protected
+              </span>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* 7-Day Day Selector Tabs */}

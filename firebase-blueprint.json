@@ -44,7 +44,7 @@
       "properties": {
         "id": { "type": "string", "description": "Trial ID" },
         "userId": { "type": "string", "description": "User ID" },
-        "gameType": { "type": "string", "enum": ["stroop", "memory", "nback", "speedmatch", "shadowmatch", "patternexplorer"], "description": "Mini-game played" },
+        "gameType": { "type": "string", "description": "Mini-game played (stroop, memory, nback, speedmatch, auditorypitch, inhibitionimpulse, complexpattern, etc.)" },
         "isCorrect": { "type": "boolean", "description": "Whether the trial was answered correctly" },
         "latencyMs": { "type": "number", "description": "Reaction latency in milliseconds" },
         "profileType": { "type": "string", "description": "Active profile during trial" },
