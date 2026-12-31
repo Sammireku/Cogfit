@@ -77,11 +77,12 @@ export const ProgressiveGameLevelModal: React.FC<ProgressiveGameLevelModalProps>
       }
     >
       <div className="space-y-4">
-        {/* 4 Segment Progression Selector Tabs */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        {/* 6 Chapter Selector Tabs (10 levels per chapter = 60 levels total) */}
+        <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
           {segments.map((seg) => {
             const isSelected = seg.id === selectedSegmentId;
-            const isUnlocked = userProgress.maxUnlockedLevel >= (seg.id - 1) * 3 + 1;
+            const startLv = (seg.id - 1) * 10 + 1;
+            const isUnlocked = userProgress.maxUnlockedLevel >= startLv;
 
             return (
               <button
@@ -91,7 +92,7 @@ export const ProgressiveGameLevelModal: React.FC<ProgressiveGameLevelModalProps>
                   triggerHaptic('tap');
                   setSelectedSegmentId(seg.id);
                 }}
-                className={`p-2.5 rounded-2xl border text-left transition-all cursor-pointer relative overflow-hidden flex flex-col justify-between ${
+                className={`p-2 rounded-2xl border text-left transition-all cursor-pointer relative overflow-hidden flex flex-col justify-between ${
                   isSelected
                     ? 'bg-gradient-to-b from-cyan-950/80 to-slate-900 border-cyan-400 shadow-lg shadow-cyan-500/20'
                     : isUnlocked
@@ -99,19 +100,12 @@ export const ProgressiveGameLevelModal: React.FC<ProgressiveGameLevelModalProps>
                     : 'bg-slate-950/30 border-slate-800/50 opacity-60'
                 }`}
               >
-                <div className="flex items-center justify-between text-[10px] font-mono mb-1">
-                  <span className="text-slate-400 font-bold">Seg {seg.id}</span>
-                  {isUnlocked ? (
-                    <span className="text-cyan-400">● Open</span>
-                  ) : (
-                    <Lock className="w-2.5 h-2.5 text-slate-500" />
-                  )}
+                <div className="flex items-center justify-between text-[10px] font-mono mb-0.5">
+                  <span className="text-slate-400 font-bold">{startLv}–{startLv + 9}</span>
+                  {!isUnlocked && <Lock className="w-2.5 h-2.5 text-slate-500" />}
                 </div>
-                <span className="text-xs font-bold text-white block truncate">
-                  {seg.segmentTitle.split(':')[1] || seg.segmentTitle}
-                </span>
-                <span className="text-[10px] font-mono text-cyan-300 mt-1 block truncate font-bold">
-                  {seg.badge}
+                <span className="text-[11px] font-bold text-white block truncate">
+                  {seg.segmentTitle.split(':')[1]?.trim() || seg.segmentTitle}
                 </span>
               </button>
             );

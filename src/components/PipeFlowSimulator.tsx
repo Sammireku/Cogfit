@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Lightbulb, Play, RotateCcw, Star, Trash2, Trophy } from 'lucide-react';
 import { AgeBracketKey } from '../types/godot';
 import { triggerHaptic } from '../utils/haptics';
+import { LevelChapterPicker } from './LevelChapterPicker';
 
 interface PipeFlowSimulatorProps {
   activeAgeBracket: AgeBracketKey;
@@ -21,7 +22,7 @@ interface PipeColorMeta {
   label: string;
   stroke: string;
   nodeBg: string;
-  glyph: 'circle' | 'diamond' | 'triangle' | 'star' | 'square' | 'hex';
+  glyph: 'circle' | 'diamond' | 'triangle' | 'star' | 'square' | 'hex' | 'plus' | 'pentagon';
 }
 
 const PIPE_COLORS: PipeColorMeta[] = [
@@ -31,6 +32,8 @@ const PIPE_COLORS: PipeColorMeta[] = [
   { id: 3, label: 'Amber', stroke: '#D97706', nodeBg: '#FEF3C7', glyph: 'star' },
   { id: 4, label: 'Violet', stroke: '#7C3AED', nodeBg: '#EDE9FE', glyph: 'square' },
   { id: 5, label: 'Coral', stroke: '#F97360', nodeBg: '#FFEDD5', glyph: 'hex' },
+  { id: 6, label: 'Teal', stroke: '#0D9488', nodeBg: '#CCFBF1', glyph: 'plus' },
+  { id: 7, label: 'Pink', stroke: '#DB2777', nodeBg: '#FCE7F3', glyph: 'pentagon' },
 ];
 
 interface PipeLevelDef {
@@ -40,8 +43,8 @@ interface PipeLevelDef {
   solutions: Coord[][];
 }
 
-// Every level's solutions partition 100% of grid cells orthogonally with zero overlaps
-const LEVELS: PipeLevelDef[] = [
+// Hand-crafted introductory levels (1-6) partition 100% of grid cells orthogonally
+const BASE_LEVELS: PipeLevelDef[] = [
   {
     id: 1,
     title: 'Warmup Grid',
@@ -112,6 +115,139 @@ const LEVELS: PipeLevelDef[] = [
   },
 ];
 
+// Deterministic PRNG for reproducible 60-level pack
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function buildRowSnake(n: number): Coord[] {
+  const path: Coord[] = [];
+  for (let r = 0; r < n; r++) {
+    if (r % 2 === 0) for (let c = 0; c < n; c++) path.push([r, c]);
+    else for (let c = n - 1; c >= 0; c--) path.push([r, c]);
+  }
+  return path;
+}
+
+function buildColSnake(n: number): Coord[] {
+  const path: Coord[] = [];
+  for (let c = 0; c < n; c++) {
+    if (c % 2 === 0) for (let r = 0; r < n; r++) path.push([r, c]);
+    else for (let r = n - 1; r >= 0; r--) path.push([r, c]);
+  }
+  return path;
+}
+
+function buildSpiralIn(n: number): Coord[] {
+  const path: Coord[] = [];
+  let top = 0, bottom = n - 1, left = 0, right = n - 1;
+  while (top <= bottom && left <= right) {
+    for (let c = left; c <= right; c++) path.push([top, c]);
+    top++;
+    for (let r = top; r <= bottom; r++) path.push([r, right]);
+    right--;
+    if (top <= bottom) {
+      for (let c = right; c >= left; c--) path.push([bottom, c]);
+      bottom--;
+    }
+    if (left <= right) {
+      for (let r = bottom; r >= top; r--) path.push([r, left]);
+      left++;
+    }
+  }
+  return path;
+}
+
+function applyDihedral([r, c]: Coord, n: number, sym: number): Coord {
+  let nr = r;
+  let nc = c;
+  if (sym & 4) nc = n - 1 - nc; // mirror
+  const rots = sym & 3;
+  for (let i = 0; i < rots; i++) {
+    const tmp = nr;
+    nr = nc;
+    nc = n - 1 - tmp;
+  }
+  return [nr, nc];
+}
+
+function slicePathIntoFlows(path: Coord[], flowCount: number, minLen: number, rng: () => number): Coord[][] {
+  const total = path.length;
+  const maxFlows = Math.min(flowCount, Math.floor(total / minLen), PIPE_COLORS.length);
+  const cuts: number[] = [];
+  let remaining = total;
+  let leftFlows = maxFlows;
+
+  while (leftFlows > 1) {
+    const maxHere = remaining - (leftFlows - 1) * minLen;
+    const avg = Math.round(remaining / leftFlows);
+    const low = Math.max(minLen, avg - 2);
+    const high = Math.max(low, Math.min(maxHere, avg + 2));
+    const len = low + Math.floor(rng() * (high - low + 1));
+    cuts.push(len);
+    remaining -= len;
+    leftFlows--;
+  }
+  cuts.push(remaining);
+
+  const flows: Coord[][] = [];
+  let offset = 0;
+  for (const len of cuts) {
+    flows.push(path.slice(offset, offset + len));
+    offset += len;
+  }
+  return flows;
+}
+
+const FLOW_TITLES = [
+  'Circuit Bend', 'Prism Conduit', 'Harbor Link', 'Signal Loop', 'Pulse Grid',
+  'Neon Trace', 'Echo Channel', 'Amber Bridge', 'Spiral Gate', 'Ridge Relay',
+  'Vector Loom', 'Arc Stream', 'Flux Chamber', 'Lattice Run', 'Relay Spire',
+  'Orbit Mesh', 'Core Weave', 'Apex Matrix', 'Vertex Vault', 'Grand Nexus',
+];
+
+function generateLevels(): PipeLevelDef[] {
+  const all: PipeLevelDef[] = BASE_LEVELS.slice();
+  for (let id = BASE_LEVELS.length + 1; id <= 60; id++) {
+    const rng = mulberry32(id * 7919 + 42);
+    const size = id <= 14 ? 4 : id <= 30 ? 5 : id <= 48 ? 6 : 7;
+    const topoIdx = (id + Math.floor(id / 7)) % 3;
+    const raw =
+      topoIdx === 0 ? buildSpiralIn(size) : topoIdx === 1 ? buildRowSnake(size) : buildColSnake(size);
+    const sym = (id * 3 + Math.floor(rng() * 8)) % 8;
+    const transformed = raw.map((coord) => applyDihedral(coord, size, sym));
+    if (rng() > 0.5) transformed.reverse();
+
+    const flowCount =
+      size === 4
+        ? id % 2 === 0 ? 4 : 3
+        : size === 5
+        ? id >= 22 ? 5 : 4
+        : size === 6
+        ? id >= 40 ? 6 : 5
+        : id >= 56 ? 8 : id >= 52 ? 7 : 6;
+    const minLen = size >= 6 ? 4 : 3;
+    const solutions = slicePathIntoFlows(transformed, flowCount, minLen, rng);
+
+    all.push({
+      id,
+      title: FLOW_TITLES[(id - 1) % FLOW_TITLES.length],
+      size,
+      solutions,
+    });
+  }
+  return all;
+}
+
+const LEVELS: PipeLevelDef[] = generateLevels();
+
 const sameCell = (a: Coord, b: Coord) => a[0] === b[0] && a[1] === b[1];
 const isAdjacent = (a: Coord, b: Coord) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) === 1;
 
@@ -135,6 +271,18 @@ const EndpointGlyph: React.FC<{ meta: PipeColorMeta }> = ({ meta }) => {
       );
     case 'square':
       return <span className="w-3 h-3 rounded-[2px] bg-white/95" />;
+    case 'plus':
+      return (
+        <svg viewBox="0 0 16 16" className="w-3.5 h-3.5">
+          <path d="M6.5,2 H9.5 V6.5 H14 V9.5 H9.5 V14 H6.5 V9.5 H2 V6.5 H6.5 Z" fill="#FFFFFF" />
+        </svg>
+      );
+    case 'pentagon':
+      return (
+        <svg viewBox="0 0 16 16" className="w-3.5 h-3.5">
+          <polygon points="8,1.5 14.5,6.3 12,14 4,14 1.5,6.3" fill="#FFFFFF" />
+        </svg>
+      );
     default:
       return (
         <svg viewBox="0 0 16 16" className="w-3.5 h-3.5">
@@ -362,7 +510,7 @@ export const PipeFlowSimulator: React.FC<PipeFlowSimulatorProps> = ({
       <div className="bg-white border border-[#E8E8F0] rounded-2xl p-3 shadow-xs space-y-2">
         <div className="flex items-center justify-between gap-2 text-xs font-extrabold">
           <span className="text-[#1E1B4B]">
-            <span className="text-[#635BFF]">Level {level.id}</span>
+            <span className="text-[#635BFF]">Level {level.id}/{LEVELS.length}</span>
             <span className="text-[#CBD5E1] mx-1.5">·</span>
             <span>{level.title}</span>
           </span>
@@ -408,7 +556,7 @@ export const PipeFlowSimulator: React.FC<PipeFlowSimulatorProps> = ({
                   d={d}
                   fill="none"
                   stroke={meta.stroke}
-                  strokeWidth="36"
+                  strokeWidth={level.size >= 7 ? '32' : '36'}
                   strokeLinecap="round"
                   strokeLinejoin="round"
                   opacity="0.92"
@@ -455,36 +603,25 @@ export const PipeFlowSimulator: React.FC<PipeFlowSimulatorProps> = ({
 
         {/* Title Overlay */}
         {phase === 'TITLE' && (
-          <div className="absolute inset-0 rounded-3xl bg-white/95 backdrop-blur-xs flex flex-col items-center justify-center p-5 text-center space-y-4">
-            <div className="space-y-1 max-w-xs">
-              <h3 className="text-xl font-extrabold text-[#1E1B4B]">Pipe Flow</h3>
-              <p className="text-xs sm:text-sm text-[#5C5B7A]">
-                Drag between matching icons to connect every pair and fill 100% of the board without crossing paths.
+          <div className="absolute inset-0 rounded-3xl bg-white/95 backdrop-blur-xs flex flex-col items-center justify-center p-3.5 sm:p-5 text-center space-y-2.5 sm:space-y-3 overflow-y-auto z-20">
+            <div className="space-y-0.5 max-w-xs">
+              <h3 className="text-lg sm:text-xl font-extrabold text-[#1E1B4B]">Pipe Flow</h3>
+              <p className="text-[11px] sm:text-xs text-[#5C5B7A]">
+                Connect matching icons to fill 100% of the board without crossing paths.
               </p>
             </div>
-            <div className="flex items-center gap-1.5 justify-center flex-wrap">
-              {LEVELS.map((lv, idx) => (
-                <button
-                  key={lv.id}
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic('tap');
-                    setLevelIdx(idx);
-                  }}
-                  className={`px-3 h-9 rounded-xl text-xs font-extrabold tabular-nums transition-colors cursor-pointer ${
-                    levelIdx === idx
-                      ? 'bg-[#1E1B4B] text-white'
-                      : 'bg-[#FAF9F5] border border-[#E8E8F0] text-[#1E1B4B] hover:border-[#635BFF]'
-                  }`}
-                >
-                  L{lv.id} · {lv.size}×{lv.size}
-                </button>
-              ))}
-            </div>
+            <LevelChapterPicker
+              selectedLevel={levelIdx + 1}
+              onSelectLevel={(lv) => setLevelIdx(lv - 1)}
+              totalLevels={LEVELS.length}
+            />
+            <p className="text-[11px] font-semibold text-[#635BFF]">
+              {level.title} · {level.size}×{level.size} board · {level.solutions.length} flows
+            </p>
             <button
               type="button"
               onClick={() => startLevel(levelIdx)}
-              className="px-6 py-3 rounded-2xl bg-[#635BFF] hover:bg-[#5148E5] text-white text-sm font-extrabold flex items-center gap-2 shadow-md cursor-pointer whitespace-nowrap"
+              className="px-6 py-2.5 rounded-2xl bg-[#635BFF] hover:bg-[#5148E5] text-white text-sm font-extrabold flex items-center gap-2 shadow-md cursor-pointer whitespace-nowrap"
             >
               <Play className="w-4 h-4 fill-current" />
               <span>Start Level {level.id}</span>
@@ -527,14 +664,20 @@ export const PipeFlowSimulator: React.FC<PipeFlowSimulatorProps> = ({
               >
                 Replay
               </button>
-              <button
-                type="button"
-                onClick={() => startLevel((levelIdx + 1) % LEVELS.length)}
-                className="px-5 py-2.5 rounded-xl bg-[#635BFF] hover:bg-[#5148E5] text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm cursor-pointer"
-              >
-                <Play className="w-3.5 h-3.5 fill-current" />
-                <span>Next Level</span>
-              </button>
+              {levelIdx + 1 < LEVELS.length ? (
+                <button
+                  type="button"
+                  onClick={() => startLevel(Math.min(LEVELS.length - 1, levelIdx + 1))}
+                  className="px-5 py-2.5 rounded-xl bg-[#635BFF] hover:bg-[#5148E5] text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm cursor-pointer"
+                >
+                  <Play className="w-3.5 h-3.5 fill-current" />
+                  <span>Next Level</span>
+                </button>
+              ) : (
+                <span className="px-4 py-2.5 rounded-xl bg-[#ECFDF5] text-[#059669] text-xs font-extrabold">
+                  All 60 Cleared!
+                </span>
+              )}
             </div>
           </div>
         )}

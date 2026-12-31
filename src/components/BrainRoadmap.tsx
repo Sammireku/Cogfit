@@ -729,7 +729,7 @@ export const BrainRoadmap: React.FC<BrainRoadmapProps> = ({
       {/* Selected Roadmap Stage Popup Modal */}
       {popupNode && popupZone && popupGrowth && (() => {
         const PopupIcon = popupNode.Icon;
-        const playerLvl = Math.min(12, Math.max(1, popupGameProgress?.maxUnlockedLevel || 1));
+        const playerLvl = Math.min(60, Math.max(1, popupGameProgress?.maxUnlockedLevel || 1));
         const stars = getNodeStars(popupNodeIdx);
 
         return (
@@ -811,7 +811,7 @@ export const BrainRoadmap: React.FC<BrainRoadmapProps> = ({
                     Level
                   </span>
                   <span className="font-extrabold text-[#635BFF] block leading-snug tabular-nums">
-                    Growth L{popupGrowth.level} · Game Lv {playerLvl}/12
+                    Growth L{popupGrowth.level} · Game Lv {playerLvl}/60
                   </span>
                 </div>
               </div>
@@ -866,7 +866,7 @@ export const BrainRoadmap: React.FC<BrainRoadmapProps> = ({
       {/* Side Quest Popup Modal */}
       {popupSideQuest && (() => {
         const SqIcon = popupSideQuest.Icon;
-        const playerLvl = Math.min(12, Math.max(1, popupSideProgress?.maxUnlockedLevel || 1));
+        const playerLvl = Math.min(60, Math.max(1, popupSideProgress?.maxUnlockedLevel || 1));
 
         return (
           <ResponsiveModalShell
@@ -927,7 +927,7 @@ export const BrainRoadmap: React.FC<BrainRoadmapProps> = ({
                     Level
                   </span>
                   <span className="font-extrabold text-[#635BFF] block leading-snug tabular-nums">
-                    Play Anytime · Lv {playerLvl}/12
+                    Play Anytime · Lv {playerLvl}/60
                   </span>
                 </div>
               </div>

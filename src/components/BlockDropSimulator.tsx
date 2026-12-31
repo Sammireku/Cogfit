@@ -16,6 +16,9 @@ import {
 } from 'lucide-react';
 import { AgeBracketKey } from '../types/godot';
 import { triggerHaptic } from '../utils/haptics';
+import { LevelChapterPicker } from './LevelChapterPicker';
+
+const TOTAL_LEVELS = 60;
 
 interface BlockDropSimulatorProps {
   activeAgeBracket: AgeBracketKey;
@@ -71,12 +74,31 @@ function createEmptyGrid(): number[][] {
 
 function createDigGrid(level: number): number[][] {
   const g = createEmptyGrid();
-  const stoneRows = Math.min(8, 3 + level);
-  for (let r = ROWS - stoneRows; r < ROWS; r++) {
-    const gap1 = Math.floor(Math.random() * COLS);
-    const gap2 = level <= 2 ? (gap1 + 3 + Math.floor(Math.random() * 4)) % COLS : -1;
+  const stoneRows = Math.min(10, 3 + Math.floor((level - 1) / 7));
+  const pattern = (level - 1) % 6;
+
+  for (let i = 0; i < stoneRows; i++) {
+    const r = ROWS - stoneRows + i;
+    let gaps: number[] = [];
+    if (pattern === 0) {
+      const g1 = Math.floor(Math.random() * COLS);
+      const g2 = (g1 + 3 + Math.floor(Math.random() * 4)) % COLS;
+      gaps = [g1, g2];
+    } else if (pattern === 1) {
+      gaps = [(level + i * 2) % COLS];
+    } else if (pattern === 2) {
+      gaps = i % 2 === 0 ? [1, 2] : [COLS - 3, COLS - 2];
+    } else if (pattern === 3) {
+      const center = (4 + (level % 3)) % COLS;
+      gaps = [center, (center + 1) % COLS];
+    } else if (pattern === 4) {
+      gaps = [0, COLS - 1];
+    } else {
+      gaps = [(i + level) % COLS, (i + level + 5) % COLS];
+    }
+    const gapSet = new Set(gaps);
     for (let c = 0; c < COLS; c++) {
-      g[r][c] = c === gap1 || c === gap2 ? 0 : STONE_ID;
+      g[r][c] = gapSet.has(c) ? 0 : STONE_ID;
     }
   }
   return g;
@@ -150,14 +172,17 @@ function getGhostRow(grid: number[][], piece: ActivePiece): number {
 }
 
 function getDropSpeedMs(difficulty: 'easy' | 'intermediate' | 'difficult', level: number): number {
-  const base = difficulty === 'easy' ? 760 : difficulty === 'difficult' ? 420 : 570;
-  return Math.max(145, base - (level - 1) * 55);
+  const base = difficulty === 'easy' ? 760 : difficulty === 'difficult' ? 460 : 600;
+  return Math.max(115, Math.round(base - (level - 1) * 7.5));
 }
 
 function getTargetLines(difficulty: 'easy' | 'intermediate' | 'difficult', level: number, mode: GameMode): number {
-  if (mode === 'sprint') return difficulty === 'easy' ? 8 : difficulty === 'difficult' ? 16 : 12;
-  const base = difficulty === 'easy' ? 5 : difficulty === 'difficult' ? 8 : 6;
-  return base + (level - 1) * 2;
+  if (mode === 'sprint') {
+    const sBase = difficulty === 'easy' ? 8 : difficulty === 'difficult' ? 12 : 10;
+    return Math.min(30, sBase + Math.floor((level - 1) / 3));
+  }
+  const base = difficulty === 'easy' ? 5 : difficulty === 'difficult' ? 7 : 6;
+  return Math.min(34, base + Math.floor((level - 1) / 2));
 }
 
 const playLineClearSound = (cleared: number, soundEnabled: boolean) => {
@@ -224,6 +249,7 @@ export const BlockDropSimulator: React.FC<BlockDropSimulatorProps> = ({
   const [lines, setLines] = useState(0);
   const [combo, setCombo] = useState(0);
   const [elapsedSec, setElapsedSec] = useState(0);
+  const [initialStoneRows, setInitialStoneRows] = useState(3);
   const [callout, setCallout] = useState<string | null>(null);
 
   const gridRef = useRef(grid);
@@ -291,6 +317,7 @@ export const BlockDropSimulator: React.FC<BlockDropSimulatorProps> = ({
       levelRef.current = nextLevel;
       setGrid(initialGrid);
       gridRef.current = initialGrid;
+      setInitialStoneRows(m === 'dig' ? Math.max(1, countStoneRows(initialGrid)) : 0);
       setActive(spawnPiece(first));
       activeRef.current = spawnPiece(first);
       setQueue(bag);
@@ -501,17 +528,18 @@ export const BlockDropSimulator: React.FC<BlockDropSimulatorProps> = ({
   const holdDef = holdId ? PIECE_BY_ID[holdId] : null;
   const progressPct =
     mode === 'dig'
-      ? Math.round(((Math.min(8, 3 + level) - stonesLeft) / Math.max(1, Math.min(8, 3 + level))) * 100)
+      ? Math.round(((initialStoneRows - stonesLeft) / Math.max(1, initialStoneRows)) * 100)
       : Math.min(100, Math.round((lines / targetLines) * 100));
 
   const formatTime = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  const sprintParSec = targetLines * 6;
 
   const earnedStars =
     phase === 'LEVEL_CLEAR'
       ? mode === 'sprint'
-        ? elapsedSec <= 65
+        ? elapsedSec <= sprintParSec
           ? 3
-          : elapsedSec <= 105
+          : elapsedSec <= sprintParSec * 1.5
           ? 2
           : 1
         : score >= targetLines * 220
@@ -528,7 +556,7 @@ export const BlockDropSimulator: React.FC<BlockDropSimulatorProps> = ({
         <div className="flex items-center justify-between gap-2 text-xs font-extrabold">
           <span className="text-[#1E1B4B]">
             <span className="text-[#10B981]">
-              {mode === 'marathon' ? 'Marathon' : mode === 'dig' ? 'Dig Down' : 'Sprint'} · L{level}
+              {mode === 'marathon' ? 'Marathon' : mode === 'dig' ? 'Dig Down' : 'Sprint'} · L{level}/{TOTAL_LEVELS}
             </span>
             <span className="text-[#CBD5E1] mx-1.5">·</span>
             <span className="tabular-nums">{score} pts</span>
@@ -675,11 +703,11 @@ export const BlockDropSimulator: React.FC<BlockDropSimulatorProps> = ({
 
         {/* Title Overlay with Mode & Level Picker */}
         {phase === 'TITLE' && (
-          <div className="absolute inset-0 rounded-3xl bg-white/95 backdrop-blur-xs flex flex-col items-center justify-center p-5 text-center space-y-4">
-            <div className="space-y-1">
-              <h3 className="text-xl font-extrabold text-[#1E1B4B]">Block Drop</h3>
-              <p className="text-xs text-[#5C5B7A] max-w-xs">
-                Use Hold (C/Shift) to save a key piece. Pick a mode &amp; level:
+          <div className="absolute inset-0 rounded-3xl bg-white/95 backdrop-blur-xs flex flex-col items-center justify-center p-3.5 sm:p-5 text-center space-y-2.5 sm:space-y-3 overflow-y-auto z-20">
+            <div className="space-y-0.5">
+              <h3 className="text-lg sm:text-xl font-extrabold text-[#1E1B4B]">Block Drop</h3>
+              <p className="text-[11px] sm:text-xs text-[#5C5B7A] max-w-xs">
+                {MODES.find((m) => m.id === mode)?.desc}
               </p>
             </div>
 
@@ -695,7 +723,7 @@ export const BlockDropSimulator: React.FC<BlockDropSimulatorProps> = ({
                       triggerHaptic('selection');
                       setMode(m.id);
                     }}
-                    className={`py-2 px-1.5 rounded-xl text-[11px] font-extrabold flex flex-col items-center gap-0.5 transition-colors cursor-pointer ${
+                    className={`py-1.5 px-1.5 rounded-xl text-[11px] font-extrabold flex flex-col items-center gap-0.5 transition-colors cursor-pointer ${
                       activeMode ? 'bg-white text-[#10B981] shadow-xs' : 'text-[#5C5B7A] hover:text-[#1E1B4B]'
                     }`}
                   >
@@ -706,34 +734,17 @@ export const BlockDropSimulator: React.FC<BlockDropSimulatorProps> = ({
               })}
             </div>
 
-            <p className="text-[11px] font-medium text-[#5C5B7A] max-w-xs">
-              {MODES.find((m) => m.id === mode)?.desc}
-            </p>
-
-            <div className="flex items-center gap-1.5 justify-center flex-wrap">
-              {[1, 2, 3, 4, 5].map((lv) => (
-                <button
-                  key={lv}
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic('tap');
-                    setLevel(lv);
-                  }}
-                  className={`w-9 h-9 rounded-xl text-xs font-extrabold tabular-nums transition-colors cursor-pointer ${
-                    level === lv
-                      ? 'bg-[#1E1B4B] text-white'
-                      : 'bg-[#FAF9F5] border border-[#E8E8F0] text-[#1E1B4B] hover:border-[#10B981]'
-                  }`}
-                >
-                  {lv}
-                </button>
-              ))}
-            </div>
+            <LevelChapterPicker
+              selectedLevel={level}
+              onSelectLevel={setLevel}
+              totalLevels={TOTAL_LEVELS}
+              accentClass="bg-[#10B981] text-white"
+            />
 
             <button
               type="button"
               onClick={() => startRound(level, mode)}
-              className="px-6 py-3 rounded-2xl bg-[#10B981] hover:bg-[#059669] text-white text-sm font-extrabold flex items-center gap-2 shadow-md cursor-pointer whitespace-nowrap"
+              className="px-6 py-2.5 rounded-2xl bg-[#10B981] hover:bg-[#059669] text-white text-sm font-extrabold flex items-center gap-2 shadow-md cursor-pointer whitespace-nowrap"
             >
               <Play className="w-4 h-4 fill-current" />
               <span>Start Level {level}</span>
@@ -777,14 +788,20 @@ export const BlockDropSimulator: React.FC<BlockDropSimulatorProps> = ({
               >
                 Replay
               </button>
-              <button
-                type="button"
-                onClick={() => startRound(level + 1, mode)}
-                className="px-5 py-2.5 rounded-xl bg-[#10B981] hover:bg-[#059669] text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm cursor-pointer whitespace-nowrap"
-              >
-                <Play className="w-3.5 h-3.5 fill-current" />
-                <span>Next Level</span>
-              </button>
+              {level < TOTAL_LEVELS ? (
+                <button
+                  type="button"
+                  onClick={() => startRound(Math.min(TOTAL_LEVELS, level + 1), mode)}
+                  className="px-5 py-2.5 rounded-xl bg-[#10B981] hover:bg-[#059669] text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm cursor-pointer whitespace-nowrap"
+                >
+                  <Play className="w-3.5 h-3.5 fill-current" />
+                  <span>Next Level</span>
+                </button>
+              ) : (
+                <span className="px-4 py-2.5 rounded-xl bg-[#ECFDF5] text-[#059669] text-xs font-extrabold">
+                  All 60 Cleared!
+                </span>
+              )}
             </div>
           </div>
         )}

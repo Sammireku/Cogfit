@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Eye, Play, RotateCcw, Shuffle, Star, Trophy } from 'lucide-react';
 import { AgeBracketKey } from '../types/godot';
 import { triggerHaptic } from '../utils/haptics';
+import { LevelChapterPicker } from './LevelChapterPicker';
 
 interface TileSlideSimulatorProps {
   activeAgeBracket: AgeBracketKey;
@@ -25,20 +26,58 @@ interface SlideLevelDef {
   parMoves: number;
 }
 
-const SLIDE_LEVELS: SlideLevelDef[] = [
-  { id: 1, title: 'Warmup 8', size: 3, shuffleSteps: 18, theme: 'numbers', parMoves: 20 },
-  { id: 2, title: 'Prism Spectrum', size: 3, shuffleSteps: 28, theme: 'prism', parMoves: 26 },
-  { id: 3, title: 'Reverse Order', size: 3, shuffleSteps: 36, theme: 'reverse', parMoves: 30 },
-  { id: 4, title: 'Classic 15', size: 4, shuffleSteps: 32, theme: 'numbers', parMoves: 48 },
-  { id: 5, title: 'Mosaic 15', size: 4, shuffleSteps: 48, theme: 'prism', parMoves: 62 },
-  { id: 6, title: 'Master Reverse', size: 4, shuffleSteps: 64, theme: 'reverse', parMoves: 75 },
-];
+const THEMES: TileTheme[] = ['numbers', 'prism', 'reverse'];
+const THEME_NAMES: Record<TileTheme, string> = {
+  numbers: 'Classic',
+  prism: 'Prism Spectrum',
+  reverse: 'Reverse Order',
+};
+
+const SLIDE_LEVELS: SlideLevelDef[] = Array.from({ length: 60 }, (_, idx) => {
+  const id = idx + 1;
+  const theme = THEMES[idx % 3];
+  if (id <= 18) {
+    const shuffleSteps = 12 + Math.round(((id - 1) / 17) * 38);
+    return {
+      id,
+      title: `${THEME_NAMES[theme]} 8`,
+      size: 3,
+      shuffleSteps,
+      theme,
+      parMoves: Math.round(16 + (id - 1) * 1.4),
+    };
+  }
+  if (id <= 48) {
+    const localIdx = id - 19;
+    const shuffleSteps = 24 + Math.round((localIdx / 29) * 66);
+    return {
+      id,
+      title: `${THEME_NAMES[theme]} 15`,
+      size: 4,
+      shuffleSteps,
+      theme,
+      parMoves: Math.round(42 + localIdx * 1.8),
+    };
+  }
+  const localIdx = id - 49;
+  const shuffleSteps = 40 + Math.round((localIdx / 11) * 70);
+  return {
+    id,
+    title: `${THEME_NAMES[theme]} 24`,
+    size: 5,
+    shuffleSteps,
+    theme,
+    parMoves: Math.round(80 + localIdx * 5),
+  };
+});
 
 const PRISM_PALETTE = [
-  '#F97360', '#FB923C', '#F59E0B', '#EAB308',
-  '#84CC16', '#10B981', '#14B8A6', '#06B6D4',
-  '#0284C7', '#3B82F6', '#635BFF', '#7C3AED',
-  '#A855F7', '#D946EF', '#EC4899', '#E11D48',
+  '#E11D48', '#F43F5E', '#F97360', '#FB923C',
+  '#EA580C', '#D97706', '#F59E0B', '#CA8A04',
+  '#65A30D', '#16A34A', '#10B981', '#059669',
+  '#0D9488', '#0891B2', '#06B6D4', '#0284C7',
+  '#2563EB', '#3B82F6', '#4F46E5', '#635BFF',
+  '#7C3AED', '#9333EA', '#C026D3', '#DB2777',
 ];
 
 function getGoalBoard(size: number, theme: TileTheme): number[] {
@@ -249,7 +288,7 @@ export const TileSlideSimulator: React.FC<TileSlideSimulatorProps> = ({
       <div className="bg-white border border-[#E8E8F0] rounded-2xl p-3 shadow-xs space-y-2">
         <div className="flex items-center justify-between gap-2 text-xs font-extrabold">
           <span className="text-[#1E1B4B]">
-            <span className="text-[#635BFF]">Level {level.id}</span>
+            <span className="text-[#635BFF]">Level {level.id}/{SLIDE_LEVELS.length}</span>
             <span className="text-[#CBD5E1] mx-1.5">·</span>
             <span>{level.title}</span>
           </span>
@@ -268,7 +307,7 @@ export const TileSlideSimulator: React.FC<TileSlideSimulatorProps> = ({
       {/* Sliding Board */}
       <div className="relative bg-white border border-[#E8E8F0] rounded-3xl p-3 sm:p-4 shadow-sm">
         <div
-          className="grid gap-1.5 sm:gap-2 aspect-square w-full max-w-[360px] mx-auto bg-[#EEF0F6] p-2 rounded-2xl"
+          className="grid gap-1.5 sm:gap-2 aspect-square w-full max-w-[380px] mx-auto bg-[#EEF0F6] p-2 rounded-2xl"
           style={{ gridTemplateColumns: `repeat(${level.size}, minmax(0, 1fr))` }}
         >
           {(showPreview ? goal : board).map((val, idx) => {
@@ -287,7 +326,11 @@ export const TileSlideSimulator: React.FC<TileSlideSimulatorProps> = ({
                 onClick={() => slideTileAt(idx)}
                 style={bgColor ? { backgroundColor: bgColor } : undefined}
                 className={`rounded-xl font-extrabold flex items-center justify-center transition-all duration-150 active:scale-95 cursor-pointer tabular-nums shadow-xs ${
-                  level.size === 3 ? 'text-2xl sm:text-3xl' : 'text-lg sm:text-2xl'
+                  level.size === 3
+                    ? 'text-2xl sm:text-3xl'
+                    : level.size === 4
+                    ? 'text-lg sm:text-2xl'
+                    : 'text-sm sm:text-lg'
                 } ${
                   level.theme === 'prism'
                     ? `text-white border-2 ${isPlaced ? 'border-white ring-2 ring-[#1E1B4B]/20' : 'border-white/50'}`
@@ -305,39 +348,26 @@ export const TileSlideSimulator: React.FC<TileSlideSimulatorProps> = ({
 
         {/* Title Overlay */}
         {phase === 'TITLE' && (
-          <div className="absolute inset-0 rounded-3xl bg-white/95 backdrop-blur-xs flex flex-col items-center justify-center p-5 text-center space-y-4">
-            <div className="space-y-1 max-w-xs">
-              <h3 className="text-xl font-extrabold text-[#1E1B4B]">Tile Slide</h3>
-              <p className="text-xs sm:text-sm text-[#5C5B7A]">
-                Tap any tile (or push an entire row/column) into the blank space to restore the order. Arrow keys supported!
+          <div className="absolute inset-0 rounded-3xl bg-white/95 backdrop-blur-xs flex flex-col items-center justify-center p-3.5 sm:p-5 text-center space-y-2.5 sm:space-y-3 overflow-y-auto z-20">
+            <div className="space-y-0.5 max-w-xs">
+              <h3 className="text-lg sm:text-xl font-extrabold text-[#1E1B4B]">Tile Slide</h3>
+              <p className="text-[11px] sm:text-xs text-[#5C5B7A]">
+                Slide tiles (or push a whole row/column) into the blank space to restore order.
               </p>
             </div>
-            <div className="flex items-center gap-1.5 justify-center flex-wrap max-w-sm">
-              {SLIDE_LEVELS.map((lv, idx) => (
-                <button
-                  key={lv.id}
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic('tap');
-                    setLevelIdx(idx);
-                  }}
-                  className={`px-3 h-9 rounded-xl text-xs font-extrabold tabular-nums transition-colors cursor-pointer ${
-                    levelIdx === idx
-                      ? 'bg-[#1E1B4B] text-white'
-                      : 'bg-[#FAF9F5] border border-[#E8E8F0] text-[#1E1B4B] hover:border-[#635BFF]'
-                  }`}
-                >
-                  L{lv.id} · {lv.size}×{lv.size}
-                </button>
-              ))}
-            </div>
+            <LevelChapterPicker
+              selectedLevel={levelIdx + 1}
+              onSelectLevel={(lv) => setLevelIdx(lv - 1)}
+              totalLevels={SLIDE_LEVELS.length}
+            />
             <p className="text-[11px] font-semibold text-[#635BFF]">
-              {level.title} · Target: {level.theme === 'reverse' ? `${maxTiles} down to 1` : `1 to ${maxTiles}`}
+              {level.title} · {level.size}×{level.size} · Target:{' '}
+              {level.theme === 'reverse' ? `${maxTiles} down to 1` : `1 to ${maxTiles}`}
             </p>
             <button
               type="button"
               onClick={() => startLevel(levelIdx)}
-              className="px-6 py-3 rounded-2xl bg-[#635BFF] hover:bg-[#5148E5] text-white text-sm font-extrabold flex items-center gap-2 shadow-md cursor-pointer whitespace-nowrap"
+              className="px-6 py-2.5 rounded-2xl bg-[#635BFF] hover:bg-[#5148E5] text-white text-sm font-extrabold flex items-center gap-2 shadow-md cursor-pointer whitespace-nowrap"
             >
               <Play className="w-4 h-4 fill-current" />
               <span>Start Level {level.id}</span>
@@ -380,14 +410,20 @@ export const TileSlideSimulator: React.FC<TileSlideSimulatorProps> = ({
               >
                 Replay
               </button>
-              <button
-                type="button"
-                onClick={() => startLevel((levelIdx + 1) % SLIDE_LEVELS.length)}
-                className="px-5 py-2.5 rounded-xl bg-[#635BFF] hover:bg-[#5148E5] text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm cursor-pointer"
-              >
-                <Play className="w-3.5 h-3.5 fill-current" />
-                <span>Next Level</span>
-              </button>
+              {levelIdx + 1 < SLIDE_LEVELS.length ? (
+                <button
+                  type="button"
+                  onClick={() => startLevel(Math.min(SLIDE_LEVELS.length - 1, levelIdx + 1))}
+                  className="px-5 py-2.5 rounded-xl bg-[#635BFF] hover:bg-[#5148E5] text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm cursor-pointer"
+                >
+                  <Play className="w-3.5 h-3.5 fill-current" />
+                  <span>Next Level</span>
+                </button>
+              ) : (
+                <span className="px-4 py-2.5 rounded-xl bg-[#ECFDF5] text-[#059669] text-xs font-extrabold">
+                  All 60 Cleared!
+                </span>
+              )}
             </div>
           </div>
         )}

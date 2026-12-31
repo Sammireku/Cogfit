@@ -442,6 +442,7 @@ export default function App() {
       const saved = localStorage.getItem('cogfit_multiuser_profiles');
       if (saved) {
         const parsed: UserProfileAccount[] = JSON.parse(saved);
+        if (!Array.isArray(parsed) || parsed.length === 0) return DEFAULT_PROFILES;
         return parsed.map((p) => {
           if (p.questProgress !== undefined) return p;
           if (p.id === 'profile-child-1') {
@@ -684,11 +685,49 @@ export default function App() {
     };
     const updated = [...profiles, newProfile];
     saveProfiles(updated);
-    handleSelectProfile(newProfile.id);
-    // Launch random game assessment with IQ test, baseline BPI calibration, and personalized roadmap
+    setActiveProfileId(newProfile.id);
+    localStorage.setItem('cogfit_active_profile_id', newProfile.id);
+    setActiveAgeBracket(newProfile.ageBracket);
+    setBpi(newProfile.bpi);
+    setTier(newProfile.tier);
+    const todayStr = new Date().toISOString().split('T')[0];
+    setWarmupCompletedTodayState(
+      localStorage.getItem(`cogfit_warmup_completed_${newProfile.id}_${todayStr}`) === 'true'
+    );
+    // Close profile modal cleanly before launching onboarding assessment
+    setIsMultiUserModalOpen(false);
     setTimeout(() => {
       setIsOnboardingAssessmentOpen(true);
     }, 300);
+  };
+
+  // Edit Existing User Account
+  const handleUpdateProfile = (updatedProfile: UserProfileAccount) => {
+    const updated = profiles.map((p) => (p.id === updatedProfile.id ? updatedProfile : p));
+    saveProfiles(updated);
+    if (updatedProfile.id === activeProfileId) {
+      setActiveAgeBracket(updatedProfile.ageBracket);
+    }
+  };
+
+  // Delete User Account (always preserves at least one profile)
+  const handleDeleteProfile = (id: string) => {
+    if (profiles.length <= 1) return;
+    const remaining = profiles.filter((p) => p.id !== id);
+    if (remaining.length === 0) return;
+    saveProfiles(remaining);
+    if (id === activeProfileId) {
+      const fallback = remaining[0];
+      setActiveProfileId(fallback.id);
+      localStorage.setItem('cogfit_active_profile_id', fallback.id);
+      setActiveAgeBracket(fallback.ageBracket);
+      setBpi(fallback.bpi);
+      setTier(fallback.tier);
+      const todayStr = new Date().toISOString().split('T')[0];
+      setWarmupCompletedTodayState(
+        localStorage.getItem(`cogfit_warmup_completed_${fallback.id}_${todayStr}`) === 'true'
+      );
+    }
   };
 
   // Purchase a Streak Freeze using NeuroCurrency
@@ -1207,6 +1246,8 @@ export default function App() {
         activeProfileId={activeProfileId}
         onSelectProfile={handleSelectProfile}
         onCreateProfile={handleCreateProfile}
+        onUpdateProfile={handleUpdateProfile}
+        onDeleteProfile={handleDeleteProfile}
         onUpdateActiveProfilePhoto={handleUpdateActiveProfilePhoto}
       />
 
@@ -1928,8 +1969,8 @@ export default function App() {
                       const isLocked = questStatus === 'locked';
                       const questIdx = stageInfo ? stageInfo.num - 1 : -1;
                       const stars = questIdx >= 0 ? roadmapState.getStars(questIdx) : (activeProfile?.questProgress?.[game.id]?.stars ?? 0);
-                      const maxLvl = Math.min(12, Math.max(1, prog.maxUnlockedLevel));
-                      const pct = Math.round((maxLvl / 12) * 100);
+                      const maxLvl = Math.min(60, Math.max(1, prog.maxUnlockedLevel));
+                      const pct = Math.round((maxLvl / 60) * 100);
 
                       return (
                         <div
@@ -1982,8 +2023,8 @@ export default function App() {
                                   {(() => {
                                     const gInfo = getGameGrowthInfo(game.id);
                                     return gInfo.isSideQuest
-                                      ? `Bonus · Lv ${maxLvl}/12`
-                                      : `GL${gInfo.level} · Lv ${maxLvl}/12`;
+                                      ? `Bonus · Lv ${maxLvl}/60`
+                                      : `GL${gInfo.level} · Lv ${maxLvl}/60`;
                                   })()}
                                 </span>
                                 <span className="flex items-center gap-0.5" aria-label={`${stars} of 3 stars`}>
@@ -2213,7 +2254,7 @@ export default function App() {
                                     {currentStage
                                       ? `GL${currentStage.growthLevel} · Stage #${currentStage.num}/${ROADMAP_STAGES.length}`
                                       : 'Side Quest'}{' '}
-                                    · Lv {Math.min(12, Math.max(1, gameProgress.maxUnlockedLevel))}
+                                    · Lv {Math.min(60, Math.max(1, gameProgress.maxUnlockedLevel))}
                                   </span>
                                 </div>
                                 <div className="flex items-center gap-2 text-[10px] sm:text-[11px] text-[#5C5B7A] truncate">

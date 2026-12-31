@@ -14,6 +14,9 @@ import {
 } from 'lucide-react';
 import { AgeBracketKey } from '../types/godot';
 import { triggerHaptic } from '../utils/haptics';
+import { LevelChapterPicker } from './LevelChapterPicker';
+
+const TOTAL_LEVELS = 60;
 
 interface PrismMatchSimulatorProps {
   activeAgeBracket: AgeBracketKey;
@@ -149,26 +152,73 @@ interface LevelConfig {
 function createFrostMask(size: number, level: number): number[][] {
   const mask = Array.from({ length: size }, () => Array(size).fill(0));
   const mid = Math.floor(size / 2);
-  if (level === 1) {
-    for (let r = mid - 1; r <= mid; r++) {
-      for (let c = mid - 1; c <= mid; c++) mask[r][c] = 1;
+  const pattern = (level - 1) % 8;
+  const heavyIce = level >= 15;
+  const citadelIce = level >= 35;
+
+  if (pattern === 0) {
+    // Center block
+    const pad = size >= 7 && level >= 20 ? 2 : 1;
+    for (let r = mid - pad; r <= mid; r++) {
+      for (let c = mid - pad; c <= mid; c++) {
+        if (r >= 0 && r < size && c >= 0 && c < size) {
+          mask[r][c] = heavyIce && r === mid - (pad > 1 ? 1 : 0) && c === mid - (pad > 1 ? 1 : 0) ? 2 : 1;
+        }
+      }
     }
-  } else if (level === 2) {
-    for (let r = 1; r < size - 1; r++) {
-      mask[r][mid] = 1;
-      mask[mid][r] = 1;
+  } else if (pattern === 1) {
+    // Plus cross
+    for (let i = 1; i < size - 1; i++) {
+      mask[i][mid] = heavyIce && Math.abs(i - mid) <= 1 ? 2 : 1;
+      mask[mid][i] = heavyIce && Math.abs(i - mid) <= 1 ? 2 : 1;
     }
-  } else if (level === 3) {
+  } else if (pattern === 2) {
+    // Inner ring
+    for (let i = 1; i < size - 1; i++) {
+      mask[1][i] = 1;
+      mask[size - 2][i] = 1;
+      mask[i][1] = 1;
+      mask[i][size - 2] = 1;
+    }
+    if (citadelIce) mask[mid][mid] = 2;
+  } else if (pattern === 3) {
+    // Checkerboard core
     for (let r = 1; r < size - 1; r++) {
       for (let c = 1; c < size - 1; c++) {
-        if ((r + c) % 2 === 0) mask[r][c] = 1;
+        if ((r + c) % 2 === 0) {
+          mask[r][c] = citadelIce && Math.abs(r - mid) <= 1 && Math.abs(c - mid) <= 1 ? 2 : 1;
+        }
+      }
+    }
+  } else if (pattern === 4) {
+    // Twin diagonals
+    for (let i = 1; i < size - 1; i++) {
+      mask[i][i] = heavyIce && i === mid ? 2 : 1;
+      mask[i][size - 1 - i] = heavyIce && i === mid ? 2 : 1;
+    }
+  } else if (pattern === 5) {
+    // Twin pillars
+    for (let r = 1; r < size - 1; r++) {
+      mask[r][1] = 1;
+      mask[r][size - 2] = 1;
+      if (citadelIce && (r === mid || r === mid - 1)) mask[r][mid] = 2;
+    }
+  } else if (pattern === 6) {
+    // Diamond
+    const radius = size >= 8 ? 2 : 1;
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        const dist = Math.abs(r - mid) + Math.abs(c - mid);
+        if (dist <= radius) mask[r][c] = heavyIce && dist === 0 ? 2 : 1;
+        else if (dist === radius + 1 && level >= 25 && (r + c) % 2 === 0) mask[r][c] = 1;
       }
     }
   } else {
+    // Citadel
     for (let r = 1; r < size - 1; r++) {
       for (let c = 1; c < size - 1; c++) {
         const isCenter = Math.abs(r - mid) <= 1 && Math.abs(c - mid) <= 1;
-        if (isCenter) mask[r][c] = level >= 5 ? 2 : 1;
+        if (isCenter) mask[r][c] = citadelIce ? 2 : 1;
         else if ((r + c) % 2 === 1) mask[r][c] = 1;
       }
     }
@@ -181,20 +231,21 @@ function getConfig(
   level: number,
   mode: GameMode
 ): LevelConfig {
-  const size = difficulty === 'easy' ? 6 : difficulty === 'difficult' ? 8 : 7;
-  const colorCount = difficulty === 'easy' ? 5 : 6;
-  const baseTarget = difficulty === 'easy' ? 420 : difficulty === 'difficult' ? 760 : 580;
-  const targetScore =
-    mode === 'blitz' ? baseTarget + level * 220 : baseTarget + (level - 1) * 200;
-  const baseMoves =
-    mode === 'frost'
-      ? difficulty === 'easy'
-        ? 22
-        : 24
-      : difficulty === 'easy'
-      ? 20
-      : 20;
-  const moves = Math.max(14, baseMoves - Math.floor((level - 1) / 3));
+  const safeLv = Math.max(1, Math.min(TOTAL_LEVELS, level));
+  const size =
+    safeLv <= 15
+      ? difficulty === 'difficult'
+        ? 7
+        : 6
+      : safeLv <= 35
+      ? 7
+      : 8;
+  const colorCount = safeLv <= 12 && difficulty !== 'difficult' ? 5 : 6;
+  const diffMult = difficulty === 'easy' ? 0.85 : difficulty === 'difficult' ? 1.15 : 1;
+  const baseTarget = Math.round((360 + (safeLv - 1) * 68) * diffMult);
+  const targetScore = mode === 'blitz' ? baseTarget + safeLv * 15 : baseTarget;
+  const movesBase = mode === 'frost' ? (safeLv >= 25 ? 25 : 22) : 20;
+  const moves = Math.max(16, Math.min(28, movesBase + Math.floor((safeLv - 1) / 15) - (difficulty === 'difficult' ? 1 : 0)));
   return {
     size,
     colorCount,
@@ -443,6 +494,7 @@ export const PrismMatchSimulator: React.FC<PrismMatchSimulatorProps> = ({
   const [frost, setFrost] = useState<number[][]>(() =>
     Array.from({ length: cfg.size }, () => Array(cfg.size).fill(0))
   );
+  const [initialFrostTotal, setInitialFrostTotal] = useState(0);
   const [selected, setSelected] = useState<[number, number] | null>(null);
   const [matchedCells, setMatchedCells] = useState<Set<string>>(new Set());
   const [invalidPair, setInvalidPair] = useState<Set<string>>(new Set());
@@ -516,6 +568,7 @@ export const PrismMatchSimulator: React.FC<PrismMatchSimulatorProps> = ({
           : Array.from({ length: nextCfg.size }, () => Array(nextCfg.size).fill(0));
       setFrost(nextFrost);
       frostRef.current = nextFrost;
+      setInitialFrostTotal(nextFrost.reduce((sum, row) => sum + row.reduce((s, v) => s + v, 0), 0));
       setScore(0);
       scoreRef.current = 0;
       setMovesLeft(nextCfg.moves);
@@ -772,11 +825,7 @@ export const PrismMatchSimulator: React.FC<PrismMatchSimulatorProps> = ({
   const frostRemaining = countRemainingFrost(frost);
   const progressPct =
     mode === 'frost'
-      ? Math.round(
-          ((countRemainingFrost(createFrostMask(cfg.size, level)) - frostRemaining) /
-            Math.max(1, countRemainingFrost(createFrostMask(cfg.size, level)))) *
-            100
-        )
+      ? Math.round(((initialFrostTotal - frostRemaining) / Math.max(1, initialFrostTotal)) * 100)
       : Math.min(100, Math.round((score / cfg.targetScore) * 100));
 
   const earnedStars =
@@ -801,7 +850,7 @@ export const PrismMatchSimulator: React.FC<PrismMatchSimulatorProps> = ({
         <div className="flex items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-2 font-extrabold text-[#1E1B4B]">
             <span className="text-[#635BFF]">
-              {mode === 'classic' ? 'Classic' : mode === 'frost' ? 'Frost Break' : 'Blitz 60s'} · L{level}
+              {mode === 'classic' ? 'Classic' : mode === 'frost' ? 'Frost Break' : 'Blitz 60s'} · L{level}/{TOTAL_LEVELS}
             </span>
             <span className="text-[#CBD5E1]">·</span>
             <span className="tabular-nums">
@@ -914,11 +963,11 @@ export const PrismMatchSimulator: React.FC<PrismMatchSimulatorProps> = ({
 
         {/* Title Overlay with Mode & Level Picker */}
         {phase === 'TITLE' && (
-          <div className="absolute inset-0 rounded-3xl bg-white/95 backdrop-blur-xs flex flex-col items-center justify-center p-5 text-center space-y-4">
-            <div className="space-y-1">
-              <h3 className="text-xl font-extrabold text-[#1E1B4B]">Prism Match</h3>
-              <p className="text-xs text-[#5C5B7A] max-w-xs">
-                Match 4 for a Line Blast, or 5 / L-shape for a Nova burst. Pick a mode &amp; level:
+          <div className="absolute inset-0 rounded-3xl bg-white/95 backdrop-blur-xs flex flex-col items-center justify-center p-3.5 sm:p-5 text-center space-y-2.5 sm:space-y-3 overflow-y-auto z-20">
+            <div className="space-y-0.5">
+              <h3 className="text-lg sm:text-xl font-extrabold text-[#1E1B4B]">Prism Match</h3>
+              <p className="text-[11px] sm:text-xs text-[#5C5B7A] max-w-xs">
+                {MODES.find((m) => m.id === mode)?.desc}
               </p>
             </div>
 
@@ -934,7 +983,7 @@ export const PrismMatchSimulator: React.FC<PrismMatchSimulatorProps> = ({
                       triggerHaptic('selection');
                       setMode(m.id);
                     }}
-                    className={`py-2 px-1.5 rounded-xl text-[11px] font-extrabold flex flex-col items-center gap-0.5 transition-colors cursor-pointer ${
+                    className={`py-1.5 px-1.5 rounded-xl text-[11px] font-extrabold flex flex-col items-center gap-0.5 transition-colors cursor-pointer ${
                       active ? 'bg-white text-[#635BFF] shadow-xs' : 'text-[#5C5B7A] hover:text-[#1E1B4B]'
                     }`}
                   >
@@ -945,34 +994,16 @@ export const PrismMatchSimulator: React.FC<PrismMatchSimulatorProps> = ({
               })}
             </div>
 
-            <p className="text-[11px] font-medium text-[#5C5B7A] max-w-xs">
-              {MODES.find((m) => m.id === mode)?.desc}
-            </p>
-
-            <div className="flex items-center gap-1.5 justify-center flex-wrap">
-              {[1, 2, 3, 4, 5, 6].map((lv) => (
-                <button
-                  key={lv}
-                  type="button"
-                  onClick={() => {
-                    triggerHaptic('tap');
-                    setLevel(lv);
-                  }}
-                  className={`w-9 h-9 rounded-xl text-xs font-extrabold tabular-nums transition-colors cursor-pointer ${
-                    level === lv
-                      ? 'bg-[#1E1B4B] text-white'
-                      : 'bg-[#FAF9F5] border border-[#E8E8F0] text-[#1E1B4B] hover:border-[#635BFF]'
-                  }`}
-                >
-                  {lv}
-                </button>
-              ))}
-            </div>
+            <LevelChapterPicker
+              selectedLevel={level}
+              onSelectLevel={setLevel}
+              totalLevels={TOTAL_LEVELS}
+            />
 
             <button
               type="button"
               onClick={() => startRound(level, mode)}
-              className="px-6 py-3 rounded-2xl bg-[#635BFF] hover:bg-[#5148E5] text-white text-sm font-extrabold flex items-center gap-2 shadow-md cursor-pointer whitespace-nowrap"
+              className="px-6 py-2.5 rounded-2xl bg-[#635BFF] hover:bg-[#5148E5] text-white text-sm font-extrabold flex items-center gap-2 shadow-md cursor-pointer whitespace-nowrap"
             >
               <Play className="w-4 h-4 fill-current" />
               <span>Start Level {level}</span>
@@ -1016,14 +1047,20 @@ export const PrismMatchSimulator: React.FC<PrismMatchSimulatorProps> = ({
               >
                 Replay
               </button>
-              <button
-                type="button"
-                onClick={() => startRound(level + 1, mode)}
-                className="px-5 py-2.5 rounded-xl bg-[#635BFF] hover:bg-[#5148E5] text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm cursor-pointer whitespace-nowrap"
-              >
-                <Play className="w-3.5 h-3.5 fill-current" />
-                <span>Next Level</span>
-              </button>
+              {level < TOTAL_LEVELS ? (
+                <button
+                  type="button"
+                  onClick={() => startRound(Math.min(TOTAL_LEVELS, level + 1), mode)}
+                  className="px-5 py-2.5 rounded-xl bg-[#635BFF] hover:bg-[#5148E5] text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm cursor-pointer whitespace-nowrap"
+                >
+                  <Play className="w-3.5 h-3.5 fill-current" />
+                  <span>Next Level</span>
+                </button>
+              ) : (
+                <span className="px-4 py-2.5 rounded-xl bg-[#ECFDF5] text-[#059669] text-xs font-extrabold">
+                  All 60 Cleared!
+                </span>
+              )}
             </div>
           </div>
         )}

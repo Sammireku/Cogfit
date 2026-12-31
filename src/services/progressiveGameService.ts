@@ -23,81 +23,106 @@ export interface GameLevelDef {
   distractorLevel: 'none' | 'light' | 'moderate' | 'heavy' | 'inversion';
 }
 
+export const MAX_GAME_LEVEL = 60;
+export const LEVELS_PER_SEGMENT = 10;
+
 const BASE_SEGMENTS_TEMPLATE: Omit<GameLevelSegment, 'levels'>[] = [
   {
     id: 1,
-    segmentTitle: 'Segment I: Neural Foundations',
-    segmentSubtitle: 'Single Stimulus & Baseline Synaptic Priming',
-    badge: '⭐ Bronze Circuit',
+    segmentTitle: 'Chapter I: Foundations',
+    segmentSubtitle: 'Levels 1–10 · Baseline Calibration & Core Rhythm',
+    badge: 'Bronze Circuit',
     color: '#06b6d4',
   },
   {
     id: 2,
-    segmentTitle: 'Segment II: Interference Shielding',
-    segmentSubtitle: 'Dual-Load Cues & Visual Distractor Suppression',
-    badge: '⭐⭐ Silver Circuit',
+    segmentTitle: 'Chapter II: Pattern Builders',
+    segmentSubtitle: 'Levels 11–20 · Expanding Grids & Added Load',
+    badge: 'Silver Circuit',
     color: '#3b82f6',
   },
   {
     id: 3,
-    segmentTitle: 'Segment III: Sensory Inversion & Rapid Set-Shift',
-    segmentSubtitle: 'Dynamic Rule Inversion & Time Compression',
-    badge: '⭐⭐⭐ Gold Circuit',
-    color: '#a855f7',
+    segmentTitle: 'Chapter III: Dual Focus',
+    segmentSubtitle: 'Levels 21–30 · Interference Shielding & Multi-Step Planning',
+    badge: 'Emerald Circuit',
+    color: '#10b981',
   },
   {
     id: 4,
-    segmentTitle: 'Segment IV: Trans-Synaptic Mastery',
-    segmentSubtitle: 'Ultra-Cadence Gating & Maximum Cognitive Load',
-    badge: '🏆 Platinum Matrix',
+    segmentTitle: 'Chapter IV: Rule Inversion',
+    segmentSubtitle: 'Levels 31–40 · Dynamic Switching & Tighter Budgets',
+    badge: 'Gold Circuit',
+    color: '#a855f7',
+  },
+  {
+    id: 5,
+    segmentTitle: 'Chapter V: Speed Mastery',
+    segmentSubtitle: 'Levels 41–50 · High-Cadence Flow & Deep Constraints',
+    badge: 'Sapphire Circuit',
+    color: '#0284c7',
+  },
+  {
+    id: 6,
+    segmentTitle: 'Chapter VI: Grandmaster Apex',
+    segmentSubtitle: 'Levels 51–60 · Peak Challenge & Full Mastery',
+    badge: 'Platinum Matrix',
     color: '#f59e0b',
   },
 ];
 
+const CHAPTER_TIER_NAMES = [
+  'Ignition',
+  'Focus',
+  'Momentum',
+  'Precision',
+  'Cascade',
+  'Shift',
+  'Insight',
+  'Surge',
+  'Threshold',
+  'Gatekeeper',
+];
+
 export function getGameSegments(gameId: string, gameName: string): GameLevelSegment[] {
   return BASE_SEGMENTS_TEMPLATE.map((seg) => {
-    const startLevel = (seg.id - 1) * 3 + 1;
-    const levels: GameLevelDef[] = [
-      {
-        levelNumber: startLevel,
-        title: `Level ${startLevel}: ${getLevelTitle(gameId, startLevel)}`,
-        description: `Calibrate core ${gameName} dynamics under controlled baseline constraints.`,
-        modifierText: 'Standard Cadence (650ms window) • Pure Target Stimuli',
-        speedMultiplier: 1.0,
-        targetAccuracyPct: 75,
-        targetLatencyMs: 480,
-        rewardGems: 25,
-        rewardXp: 50,
-        starRequirement: 1,
-        distractorLevel: 'none',
-      },
-      {
-        levelNumber: startLevel + 1,
-        title: `Level ${startLevel + 1}: ${getLevelTitle(gameId, startLevel + 1)}`,
-        description: `Increased stimulus frequency with introductory peripheral cues.`,
-        modifierText: '+15% Speed Gating • Minor Peripheral Flashes',
-        speedMultiplier: 1.15,
-        targetAccuracyPct: 80,
-        targetLatencyMs: 420,
-        rewardGems: 35,
-        rewardXp: 75,
-        starRequirement: 2,
-        distractorLevel: seg.id === 1 ? 'light' : seg.id === 2 ? 'moderate' : 'heavy',
-      },
-      {
-        levelNumber: startLevel + 2,
-        title: `Level ${startLevel + 2}: ${getLevelTitle(gameId, startLevel + 2)}`,
-        description: `Segment gatekeeper trial. Requires high accuracy under time compression.`,
-        modifierText: '+30% Speed Gating • Rule Flip & Incongruent Distractors',
-        speedMultiplier: 1.3,
-        targetAccuracyPct: 85,
-        targetLatencyMs: 360,
-        rewardGems: 50,
-        rewardXp: 100,
-        starRequirement: 3,
-        distractorLevel: seg.id === 1 ? 'moderate' : seg.id === 2 ? 'heavy' : 'inversion',
-      },
-    ];
+    const startLevel = (seg.id - 1) * LEVELS_PER_SEGMENT + 1;
+    const levels: GameLevelDef[] = Array.from({ length: LEVELS_PER_SEGMENT }, (_, offset) => {
+      const levelNumber = startLevel + offset;
+      const tierFrac = (levelNumber - 1) / (MAX_GAME_LEVEL - 1);
+      const speedMultiplier = Number((1.0 + tierFrac * 0.65).toFixed(2));
+      const targetAccuracyPct = Math.min(94, 72 + Math.round(tierFrac * 20));
+      const targetLatencyMs = Math.max(260, 520 - Math.round(tierFrac * 240));
+      const rewardGems = 20 + Math.floor(levelNumber / 2) * 3;
+      const rewardXp = 45 + levelNumber * 4;
+      const starRequirement = offset < 3 ? 1 : offset < 7 ? 2 : 3;
+      const distractorLevel: GameLevelDef['distractorLevel'] =
+        seg.id === 1
+          ? offset < 5
+            ? 'none'
+            : 'light'
+          : seg.id === 2
+          ? 'light'
+          : seg.id === 3
+          ? 'moderate'
+          : seg.id === 4
+          ? 'heavy'
+          : 'inversion';
+
+      return {
+        levelNumber,
+        title: `Level ${levelNumber}: ${getLevelTitle(gameId, levelNumber)}`,
+        description: `Advance ${gameName} mastery inside ${seg.segmentTitle.split(':')[1]?.trim() || seg.segmentTitle}.`,
+        modifierText: `${speedMultiplier}× Tempo · ${distractorLevel === 'none' ? 'Standard Focus' : distractorLevel === 'inversion' ? 'Apex Challenge' : `${distractorLevel[0].toUpperCase()}${distractorLevel.slice(1)} Load`}`,
+        speedMultiplier,
+        targetAccuracyPct,
+        targetLatencyMs,
+        rewardGems,
+        rewardXp,
+        starRequirement,
+        distractorLevel,
+      };
+    });
 
     return {
       ...seg,
@@ -106,22 +131,13 @@ export function getGameSegments(gameId: string, gameName: string): GameLevelSegm
   });
 }
 
-function getLevelTitle(gameId: string, levelNumber: number): string {
-  const titlesByLevel: Record<number, string> = {
-    1: 'Synaptic Ignition',
-    2: 'Attentional Focus',
-    3: 'Interference Threshold',
-    4: 'Dual-Stimulus Cascade',
-    5: 'Feature Discrimination',
-    6: 'Distractor Suppression',
-    7: 'Inverse Rule Switch',
-    8: 'Speed Compression',
-    9: 'Frontal Gatekeeper',
-    10: 'Trans-Synaptic Flow',
-    11: 'Hyper-Speed Execution',
-    12: 'Grandmaster Apex',
-  };
-  return titlesByLevel[levelNumber] || `Apex Circuit ${levelNumber}`;
+function getLevelTitle(_gameId: string, levelNumber: number): string {
+  const segIdx = Math.floor((levelNumber - 1) / LEVELS_PER_SEGMENT);
+  const subIdx = (levelNumber - 1) % LEVELS_PER_SEGMENT;
+  const prefixes = ['Starter', 'Echo', 'Vector', 'Inversion', 'Apex', 'Grandmaster'];
+  const prefix = prefixes[segIdx] || 'Master';
+  const suffix = CHAPTER_TIER_NAMES[subIdx] || 'Trial';
+  return `${prefix} ${suffix}`;
 }
 
 export function getUserGameLevelProgress(
@@ -158,11 +174,11 @@ export function completeGameLevel(
   let unlockedNext = false;
 
   if (isPassed && levelNumber >= currentProgress.maxUnlockedLevel) {
-    newMaxUnlocked = Math.min(12, levelNumber + 1);
+    newMaxUnlocked = Math.min(MAX_GAME_LEVEL, levelNumber + 1);
     unlockedNext = true;
   }
 
-  const earnedGems = isPassed ? 25 + levelNumber * 5 : 5;
+  const earnedGems = isPassed ? 20 + Math.floor(levelNumber / 2) * 3 : 5;
   const newGems = (profile.neuroCurrency || 150) + earnedGems;
 
   const existingGameProgress = profile.gameLevelProgress || {};
