@@ -5,26 +5,29 @@
       "description": "User account profile and cognitive focus onboarding settings",
       "type": "object",
       "properties": {
-        "uid": { "type": "string", "description": "Unique Firebase user ID" },
-        "displayName": { "type": "string", "description": "Display name" },
-        "email": { "type": "string", "format": "email", "description": "User email address" },
-        "photoURL": { "type": "string", "description": "Avatar image URL" },
+        "uid": { "type": "string", "maxLength": 128, "description": "Unique Firebase user ID" },
+        "displayName": { "type": "string", "maxLength": 120, "description": "Display name" },
+        "email": { "type": "string", "format": "email", "maxLength": 200, "description": "User email address" },
+        "photoURL": { "type": "string", "maxLength": 1024, "description": "Avatar image URL" },
         "profileType": { "type": "string", "enum": ["KIDS", "ADULTS", "SENIORS"], "description": "Selected Cognitive Profile" },
-        "primaryFocus": { "type": "string", "description": "Selected brain training focus area" },
+        "primaryFocus": { "type": "string", "maxLength": 32, "description": "Selected brain training focus area" },
         "dailyTargetMins": { "type": "number", "description": "Daily brain training goal in minutes" },
-        "themePreference": { "type": "string", "enum": ["DARK", "LIGHT", "HIGH_CONTRAST"], "description": "UI Theme preference" },
+        "themePreference": { "type": "string", "enum": ["DARK", "LIGHT", "HIGH_CONTRAST", "SUNSET"], "description": "UI Theme preference" },
+        "soundEnabled": { "type": "boolean", "description": "Audio feedback toggle" },
         "onboardingCompleted": { "type": "boolean", "description": "Whether onboarding flow was finished" },
-        "createdAt": { "type": "string", "format": "date-time", "description": "Creation timestamp" },
-        "lastLoginAt": { "type": "string", "format": "date-time", "description": "Last login timestamp" }
+        "brainPerformanceIndex": { "type": "number", "description": "Cached BPI score (100 - 1000)" },
+        "currentDifficultyTier": { "type": "number", "description": "Cached difficulty tier (1 - 10)" },
+        "createdAt": { "type": "string", "format": "date-time", "maxLength": 64, "description": "Creation timestamp" },
+        "lastLoginAt": { "type": "string", "format": "date-time", "maxLength": 64, "description": "Last login timestamp" }
       },
-      "required": ["uid", "profileType", "onboardingCompleted"]
+      "required": ["uid"]
     },
     "UserProgress": {
       "title": "User Progress Summary",
       "description": "Aggregated cognitive metrics, BPI index, streak, and high scores",
       "type": "object",
       "properties": {
-        "userId": { "type": "string", "description": "Belongs to user" },
+        "userId": { "type": "string", "maxLength": 128, "description": "Belongs to user" },
         "brainPerformanceIndex": { "type": "number", "description": "Overall BPI score (100 - 1000)" },
         "currentDifficultyTier": { "type": "number", "description": "Adaptive level tier (1 - 10)" },
         "totalScore": { "type": "number", "description": "Total cumulative score points" },
@@ -33,39 +36,57 @@
         "stroopHighScore": { "type": "number", "description": "Best Stroop game score" },
         "memoryHighScore": { "type": "number", "description": "Best Memory Grid score" },
         "averageLatencyMs": { "type": "number", "description": "Overall average reaction latency in milliseconds" },
-        "lastUpdated": { "type": "string", "format": "date-time", "description": "Last update timestamp" }
+        "lastUpdated": { "type": "string", "format": "date-time", "maxLength": 64, "description": "Last update timestamp" }
       },
-      "required": ["userId", "brainPerformanceIndex", "currentDifficultyTier"]
+      "required": ["userId"]
     },
     "GameTrial": {
       "title": "Game Trial Log",
       "description": "Single completed cognitive trial record",
       "type": "object",
       "properties": {
-        "id": { "type": "string", "description": "Trial ID" },
-        "userId": { "type": "string", "description": "User ID" },
-        "gameType": { "type": "string", "description": "Mini-game played (stroop, memory, nback, speedmatch, auditorypitch, inhibitionimpulse, complexpattern, etc.)" },
+        "userId": { "type": "string", "maxLength": 128, "description": "User ID" },
+        "gameType": { "type": "string", "maxLength": 64, "description": "Mini-game played" },
         "isCorrect": { "type": "boolean", "description": "Whether the trial was answered correctly" },
         "latencyMs": { "type": "number", "description": "Reaction latency in milliseconds" },
-        "profileType": { "type": "string", "description": "Active profile during trial" },
+        "profileType": { "type": "string", "maxLength": 64, "description": "Active profile during trial" },
         "difficultyTier": { "type": "number", "description": "Active difficulty tier" },
-        "timestamp": { "type": "string", "format": "date-time", "description": "Trial timestamp" }
+        "timestamp": { "type": "string", "format": "date-time", "maxLength": 64, "description": "Trial timestamp" }
       },
       "required": ["userId", "gameType", "isCorrect", "latencyMs"]
+    },
+    "BackupSnapshot": {
+      "title": "Compact Cloud Backup Snapshot",
+      "description": "Single bounded document containing up to 25 player profiles and game progress",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "description": "Owner Firebase UID" },
+        "version": { "type": "number", "description": "Backup schema version" },
+        "activeProfileId": { "type": "string", "maxLength": 128, "description": "Last selected player profile ID" },
+        "profiles": { "type": "array", "description": "Bounded list of player profiles (max 25)" },
+        "profileCount": { "type": "number", "description": "Number of profiles in backup" },
+        "byteSize": { "type": "number", "description": "Estimated payload size in bytes (max 184320)" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last backup" }
+      },
+      "required": ["userId", "version", "activeProfileId", "profiles", "profileCount", "byteSize", "updatedAt"]
     }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/User" },
-      "description": "User main profile document"
+      "description": "User main profile document (owner-only read/write to protect PII)"
     },
     "/users/{userId}/progress/summary": {
       "schema": { "$ref": "#/entities/UserProgress" },
-      "description": "User aggregate progress stats"
+      "description": "User aggregate progress summary updated in compact debounced batches"
     },
     "/users/{userId}/trials/{trialId}": {
       "schema": { "$ref": "#/entities/GameTrial" },
-      "description": "Individual cognitive trial logs"
+      "description": "Optional cognitive trial logs scoped strictly to owner"
+    },
+    "/users/{userId}/backup/state": {
+      "schema": { "$ref": "#/entities/BackupSnapshot" },
+      "description": "Single compact cloud backup snapshot for all household player profiles"
     }
   }
 }

@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { ResponsiveModalShell } from './ResponsiveModalShell';
+import { compressImageToAvatar } from '../services/storageService';
 
 interface MultiUserProfileModalProps {
   isOpen: boolean;
@@ -103,15 +104,14 @@ export const MultiUserProfileModal: React.FC<MultiUserProfileModalProps> = ({
       return;
     }
     setUploadError(null);
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const base64 = event.target?.result as string;
-      if (base64) {
+    compressImageToAvatar(file, 128, 0.78)
+      .then((compressed) => {
         triggerHaptic('correct');
-        onLoaded(base64);
-      }
-    };
-    reader.readAsDataURL(file);
+        onLoaded(compressed);
+      })
+      .catch((err) => {
+        setUploadError(err instanceof Error ? err.message : 'Could not process image.');
+      });
   };
 
   const handleActiveFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {

@@ -1,4 +1,4 @@
-import { doc, collection, addDoc, updateDoc, getDocs, query, orderBy, limit } from 'firebase/firestore';
+import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { db, auth } from '../lib/firebase';
 import { UserProgressData } from '../types/user';
 
@@ -28,6 +28,7 @@ export interface SyncStatus {
 
 const STORAGE_QUEUE_KEY = 'cogfit_offline_trials_queue';
 const STORAGE_LAST_SYNC_KEY = 'cogfit_last_synced_timestamp';
+const MAX_QUEUED_ITEMS = 50;
 
 class BackgroundSyncService {
   private listeners: Set<(status: SyncStatus) => void> = new Set();
@@ -35,7 +36,7 @@ class BackgroundSyncService {
   private lastError: string | null = null;
   private swRegistration: ServiceWorkerRegistration | null = null;
   private swBackgroundSyncSupported: boolean = false;
-  private syncTimeout: any = null;
+  private syncTimeout: number | null = null;
 
   constructor() {
     if (typeof window !== 'undefined') {
@@ -44,77 +45,65 @@ class BackgroundSyncService {
   }
 
   private initService() {
-    // 1. Listen for network changes
     window.addEventListener('online', () => {
-      console.log('[BackgroundSync] Network restored! Triggering queue flush.');
       this.notifyListeners();
-      this.scheduleFlush(500);
+      this.scheduleFlush(1200);
     });
 
     window.addEventListener('offline', () => {
-      console.log('[BackgroundSync] Device went offline. Trials will queue locally.');
       this.notifyListeners();
     });
 
-    // 2. Register Service Worker and establish message channel
-    if ('serviceWorker' in navigator) {
+    // Only register Service Worker in production builds to avoid dev-iframe console errors
+    if (import.meta.env.PROD && 'serviceWorker' in navigator) {
       navigator.serviceWorker
         .register('/sw.js', { scope: '/' })
         .then((reg) => {
           this.swRegistration = reg;
           this.swBackgroundSyncSupported = 'sync' in reg;
-          console.log('[BackgroundSync] SW registered. Background Sync supported:', this.swBackgroundSyncSupported);
           this.notifyListeners();
 
-          // Check if there are existing pending trials and register sync tag
           const queue = this.getQueuedTrials();
           if (queue.length > 0 && 'sync' in reg) {
             (reg as any).sync.register('sync-trial-results').catch(() => {});
           }
         })
-        .catch((err) => {
-          console.debug('[BackgroundSync] SW register error:', err);
+        .catch(() => {
+          // Ignore SW registration failure inside sandboxed iframes
         });
 
-      // 3. Listen for postMessages from Service Worker
       navigator.serviceWorker.addEventListener('message', (event) => {
         if (event.data && event.data.type === 'EXECUTE_BACKGROUND_FIREBASE_SYNC') {
-          console.log('[BackgroundSync] Received sync instruction from Service Worker:', event.data);
-          this.scheduleFlush(100);
+          this.scheduleFlush(400);
         }
       });
     }
 
-    // Attempt initial sync if online on boot
-    if (navigator.onLine) {
-      this.scheduleFlush(2500);
+    if (navigator.onLine && this.getQueuedTrials().length > 0) {
+      this.scheduleFlush(4000);
     }
   }
 
-  // Retrieve current queued trials from persistent storage
   public getQueuedTrials(): QueuedTrialLog[] {
     try {
       const raw = localStorage.getItem(STORAGE_QUEUE_KEY);
       if (!raw) return [];
       const parsed = JSON.parse(raw);
       return Array.isArray(parsed) ? parsed : [];
-    } catch (e) {
-      console.error('[BackgroundSync] Error reading queue from storage:', e);
+    } catch {
       return [];
     }
   }
 
-  // Save current queue array
   private saveQueue(queue: QueuedTrialLog[]) {
     try {
-      localStorage.setItem(STORAGE_QUEUE_KEY, JSON.stringify(queue));
-      this.notifyListeners();
+      localStorage.setItem(STORAGE_QUEUE_KEY, JSON.stringify(queue.slice(-MAX_QUEUED_ITEMS)));
     } catch (e) {
-      console.error('[BackgroundSync] Failed to persist queue:', e);
+      console.warn('[BackgroundSync] Failed to persist queue:', e);
     }
+    this.notifyListeners();
   }
 
-  // Queue a new trial result locally
   public async queueTrialResult(trialData: {
     userId: string;
     profileId?: string;
@@ -127,7 +116,7 @@ class BackgroundSyncService {
   }): Promise<QueuedTrialLog> {
     const newLog: QueuedTrialLog = {
       ...trialData,
-      id: `trial_${Date.now()}_${Math.random().toString(36).substr(2, 7)}`,
+      id: `trial_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`,
       timestamp: Date.now(),
       retries: 0,
     };
@@ -136,66 +125,42 @@ class BackgroundSyncService {
     currentQueue.push(newLog);
     this.saveQueue(currentQueue);
 
-    // Notify active Service Worker to request Background Sync
     if (this.swRegistration && 'sync' in this.swRegistration) {
       try {
         await (this.swRegistration as any).sync.register('sync-trial-results');
-      } catch (err) {
-        console.debug('[BackgroundSync] Sync registration skipped:', err);
-      }
+      } catch {}
     }
 
-    if (navigator.serviceWorker && navigator.serviceWorker.controller) {
-      navigator.serviceWorker.controller.postMessage({
-        type: 'QUEUE_TRIAL',
-        trialId: newLog.id,
-      });
-    }
+    window.dispatchEvent(new CustomEvent('cogfit_trial_recorded', { detail: newLog }));
 
-    // Dispatch real-time event for Cognitive Pulse and other immediate listeners
-    window.dispatchEvent(
-      new CustomEvent('cogfit_trial_recorded', {
-        detail: newLog,
-      })
-    );
-
-    // If online, schedule non-blocking flush
+    // Batch flush with a generous 15s debounce to keep Firestore writes tiny
     if (navigator.onLine) {
-      this.scheduleFlush(800);
+      this.scheduleFlush(15_000);
     }
 
     return newLog;
   }
 
-  // Schedule debounced flush
-  private scheduleFlush(delayMs: number = 500) {
-    if (this.syncTimeout) clearTimeout(this.syncTimeout);
-    this.syncTimeout = setTimeout(() => {
-      this.flushQueueToFirebase().catch((err) => {
-        console.debug('[BackgroundSync] Debounced flush catch:', err);
-      });
+  private scheduleFlush(delayMs: number = 1500) {
+    if (this.syncTimeout !== null) window.clearTimeout(this.syncTimeout);
+    this.syncTimeout = window.setTimeout(() => {
+      this.syncTimeout = null;
+      void this.flushQueueToFirebase();
     }, delayMs);
   }
 
-  // Flush all queued trials to Firebase Firestore
-  public async flushQueueToFirebase(userProgressFallback?: UserProgressData): Promise<{ syncedCount: number; errors: number }> {
-    if (this.isSyncing) {
-      return { syncedCount: 0, errors: 0 };
-    }
-
-    if (!navigator.onLine) {
-      console.log('[BackgroundSync] Device is offline. Postponing sync until connection is restored.');
-      return { syncedCount: 0, errors: 0 };
-    }
+  // Compresses the entire queued batch into 1 single Firestore summary write (saves ~95% ops)
+  public async flushQueueToFirebase(
+    userProgressFallback?: UserProgressData
+  ): Promise<{ syncedCount: number; errors: number }> {
+    if (this.isSyncing) return { syncedCount: 0, errors: 0 };
+    if (!navigator.onLine) return { syncedCount: 0, errors: 0 };
 
     const queue = this.getQueuedTrials();
-    if (queue.length === 0) {
-      return { syncedCount: 0, errors: 0 };
-    }
+    if (queue.length === 0) return { syncedCount: 0, errors: 0 };
 
     const currentUser = auth.currentUser;
     if (!currentUser) {
-      console.log('[BackgroundSync] No authenticated user active. Trials remain securely queued in local storage.');
       return { syncedCount: 0, errors: 0 };
     }
 
@@ -203,133 +168,103 @@ class BackgroundSyncService {
     this.lastError = null;
     this.notifyListeners();
 
-    let syncedCount = 0;
-    let errorCount = 0;
-    const remainingQueue: QueuedTrialLog[] = [];
-
     try {
-      const trialsColRef = collection(db, 'users', currentUser.uid, 'trials');
       const progressRef = doc(db, 'users', currentUser.uid, 'progress', 'summary');
       const userRef = doc(db, 'users', currentUser.uid);
 
-      for (const item of queue) {
-        try {
-          // Push trial record to Firestore
-          await addDoc(trialsColRef, {
-            userId: currentUser.uid,
-            gameType: item.gameType,
-            isCorrect: item.isCorrect,
-            latencyMs: item.latencyMs,
-            profileType: item.profileId || 'ADULTS',
-            difficultyTier: item.difficultyTier,
-            timestamp: new Date(item.timestamp).toISOString(),
-            bpiAtTrial: item.bpiAtTrial,
-            scoreEarned: item.scoreEarned,
-            clientSyncedVia: 'service_worker_bg_sync',
-          });
-          syncedCount++;
-        } catch (itemErr: any) {
-          console.warn('[BackgroundSync] Error syncing individual trial:', itemErr);
-          item.retries += 1;
-          // Keep item in queue if under 5 retries
-          if (item.retries < 5) {
-            remainingQueue.push(item);
-          }
-          errorCount++;
-        }
-      }
+      const recent = queue.slice(-10);
+      const total = recent.length;
+      const correctCount = recent.filter((t) => t.isCorrect).length;
+      const accuracyPct = total > 0 ? correctCount / total : 1;
+      const avgLat = recent.reduce((sum, t) => sum + (t.latencyMs || 450), 0) / Math.max(1, total);
+      const lastItem = queue[queue.length - 1];
+      const nextTier = Math.max(1, Math.min(10, lastItem.difficultyTier || 5));
 
-      // If at least one trial was synced, compute rolling BPI update & save progress summary
-      if (syncedCount > 0) {
-        try {
-          // Fetch latest 10 trials from Firestore to ensure accurate rolling BPI
-          const q = query(trialsColRef, orderBy('timestamp', 'desc'), limit(10));
-          const querySnapshot = await getDocs(q);
-          const recentTrials: any[] = [];
-          querySnapshot.forEach((docSnap) => {
-            recentTrials.push(docSnap.data());
-          });
+      const nextBpi = Math.round(
+        Math.max(
+          100,
+          Math.min(
+            1000,
+            accuracyPct * 500 +
+              Math.max(0, Math.min(1, (2000 - avgLat) / 2000)) * 300 +
+              (nextTier / 10) * 200
+          )
+        )
+      );
 
-          if (recentTrials.length > 0) {
-            const totalTrials = recentTrials.length;
-            const correctCount = recentTrials.filter((t) => t.isCorrect).length;
-            const accuracyPct = correctCount / totalTrials;
-            const avgLat = recentTrials.reduce((sum, t) => sum + (t.latencyMs || 450), 0) / totalTrials;
+      const batchScore = queue.reduce((sum, t) => sum + (t.scoreEarned || 0), 0);
 
-            const lastItem = queue[queue.length - 1];
-            let nextTier = lastItem.difficultyTier || 5;
+      await setDoc(
+        progressRef,
+        {
+          userId: currentUser.uid,
+          brainPerformanceIndex: nextBpi,
+          currentDifficultyTier: nextTier,
+          averageLatencyMs: Math.round(avgLat),
+          totalScore: (userProgressFallback?.totalScore ?? 0) + batchScore,
+          totalGamesPlayed: (userProgressFallback?.totalGamesPlayed ?? 0) + queue.length,
+          lastUpdated: new Date().toISOString(),
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
 
-            const accuracyScore = accuracyPct * 500;
-            const speedScore = Math.max(0, Math.min(1, (2000 - avgLat) / 2000)) * 300;
-            const difficultyScore = (nextTier / 10) * 200;
-            const nextBpi = Math.round(
-              Math.max(100, Math.min(1000, accuracyScore + speedScore + difficultyScore))
-            );
+      await setDoc(
+        userRef,
+        {
+          uid: currentUser.uid,
+          brainPerformanceIndex: nextBpi,
+          currentDifficultyTier: nextTier,
+          lastLoginAt: new Date().toISOString(),
+        },
+        { merge: true }
+      );
 
-            // Update user progress summary
-            await updateDoc(progressRef, {
-              brainPerformanceIndex: nextBpi,
-              currentDifficultyTier: nextTier,
-              averageLatencyMs: Math.round(avgLat),
-              lastUpdated: new Date().toISOString(),
-            });
-
-            // Update top-level user doc for rankings
-            await updateDoc(userRef, {
-              brainPerformanceIndex: nextBpi,
-              currentDifficultyTier: nextTier,
-              lastLoginAt: new Date().toISOString(),
-            });
-
-            console.log(`[BackgroundSync] Successfully synced ${syncedCount} trials and updated BPI to ${nextBpi}.`);
-          }
-        } catch (progressErr: any) {
-          console.warn('[BackgroundSync] Progress update issue during sync:', progressErr);
-        }
-
-        const now = Date.now();
+      const syncedCount = queue.length;
+      const now = Date.now();
+      try {
         localStorage.setItem(STORAGE_LAST_SYNC_KEY, String(now));
+      } catch {}
 
-        // Dispatch completed event
-        window.dispatchEvent(
-          new CustomEvent('cogfit_sync_completed', {
-            detail: { syncedCount, timestamp: now },
-          })
-        );
-      }
-    } catch (globalErr: any) {
-      console.error('[BackgroundSync] Global sync flush failed:', globalErr);
-      this.lastError = globalErr?.message || 'Sync failed';
+      this.saveQueue([]);
+      window.dispatchEvent(
+        new CustomEvent('cogfit_sync_completed', {
+          detail: { syncedCount, timestamp: now },
+        })
+      );
+      return { syncedCount, errors: 0 };
+    } catch (err: any) {
+      this.lastError = err?.message || 'Sync paused';
+      console.warn('[BackgroundSync] Compact flush deferred:', this.lastError);
+      return { syncedCount: 0, errors: queue.length };
     } finally {
       this.isSyncing = false;
-      this.saveQueue(remainingQueue);
       this.notifyListeners();
     }
-
-    return { syncedCount, errors: errorCount };
   }
 
-  // Clear all pending queue manually (e.g. on user reset)
   public clearQueue() {
     this.saveQueue([]);
   }
 
-  // Get current sync status
   public getStatus(): SyncStatus {
     const queue = this.getQueuedTrials();
-    const lastSyncedRaw = localStorage.getItem(STORAGE_LAST_SYNC_KEY);
+    let lastSyncedAt: number | null = null;
+    try {
+      const raw = localStorage.getItem(STORAGE_LAST_SYNC_KEY);
+      lastSyncedAt = raw ? Number(raw) : null;
+    } catch {}
     return {
       isOnline: typeof navigator !== 'undefined' ? navigator.onLine : true,
       isSyncing: this.isSyncing,
       pendingCount: queue.length,
-      lastSyncedAt: lastSyncedRaw ? Number(lastSyncedRaw) : null,
+      lastSyncedAt,
       swRegistered: this.swRegistration !== null,
       swBackgroundSyncSupported: this.swBackgroundSyncSupported,
       lastError: this.lastError,
     };
   }
 
-  // Subscribe to status changes
   public subscribe(callback: (status: SyncStatus) => void): () => void {
     this.listeners.add(callback);
     callback(this.getStatus());
@@ -343,9 +278,7 @@ class BackgroundSyncService {
     this.listeners.forEach((cb) => {
       try {
         cb(status);
-      } catch (err) {
-        console.error('[BackgroundSync] Listener error:', err);
-      }
+      } catch {}
     });
   }
 }

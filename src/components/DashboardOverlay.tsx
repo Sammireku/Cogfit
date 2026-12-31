@@ -18,6 +18,9 @@ import {
   LogOut,
   HelpCircle,
   ArrowLeft,
+  CloudUpload,
+  CloudDownload,
+  Upload,
 } from 'lucide-react';
 import { AgeBracketKey, GameTrialResult } from '../types/godot';
 import { AGE_BRACKETS } from '../data/profiles';
@@ -33,6 +36,15 @@ import { useBackgroundSync } from '../hooks/useBackgroundSync';
 import { FamilyCirclesDashboard } from './FamilyCirclesDashboard';
 import { ThemeSettingsPanel } from './ThemeSettingsPanel';
 import { UserProfileAccount } from '../types/multiuser';
+import {
+  estimateBackupBytes,
+  exportBackupJson,
+  getLastCloudBackupTime,
+  loadCompactCloudBackup,
+  parseAndValidateBackupJson,
+  safeSetLocalStorage,
+  saveCompactCloudBackup,
+} from '../services/storageService';
 
 interface DashboardOverlayProps {
   isOpen: boolean;
@@ -52,6 +64,7 @@ interface DashboardOverlayProps {
   onUpdateProfile?: (updated: UserProfileAccount) => void;
   onOpenMultiUserModal?: () => void;
   onOpenCognitiveChallenge?: () => void;
+  onRestoreBackup?: (profiles: UserProfileAccount[], activeProfileId: string) => void;
 }
 
 export const DashboardOverlay: React.FC<DashboardOverlayProps> = ({
@@ -72,6 +85,7 @@ export const DashboardOverlay: React.FC<DashboardOverlayProps> = ({
   onUpdateProfile,
   onOpenMultiUserModal,
   onOpenCognitiveChallenge,
+  onRestoreBackup,
 }) => {
   const { user, profile, progress, logout } = useAuth();
   const { isOnline, isSyncing, pendingCount, lastSyncedAt, triggerSync } = useBackgroundSync();
@@ -79,9 +93,75 @@ export const DashboardOverlay: React.FC<DashboardOverlayProps> = ({
   const [activeTab, setActiveTab] = useState<'roadmap' | 'performance' | 'family' | 'themes' | 'coaching' | 'leaderboard'>('roadmap');
   const [showIOSGuide, setShowIOSGuide] = useState(false);
   const [schemaChecked, setSchemaChecked] = useState(false);
+  const [backupBusy, setBackupBusy] = useState<'save' | 'load' | null>(null);
+  const [backupMsg, setBackupMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const [lastBackupAt, setLastBackupAt] = useState<number | null>(() => getLastCloudBackupTime());
+  const importInputRef = React.useRef<HTMLInputElement>(null);
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
 
   if (!isOpen) return null;
+
+  const compactSizeKb = Math.max(
+    1,
+    Math.round((estimateBackupBytes(profiles, activeProfileId) / 1024) * 10) / 10
+  );
+
+  const handleCloudSave = async () => {
+    if (!user?.uid || profiles.length === 0) return;
+    setBackupBusy('save');
+    setBackupMsg(null);
+    try {
+      const res = await saveCompactCloudBackup(user.uid, profiles, activeProfileId);
+      setLastBackupAt(getLastCloudBackupTime());
+      if (res.status === 'unchanged') {
+        setBackupMsg({ kind: 'ok', text: `Already up to date (${compactSizeKb} KB, 0 writes used).` });
+      } else {
+        setBackupMsg({ kind: 'ok', text: `Backed up ${profiles.length} profile${profiles.length === 1 ? '' : 's'} (${Math.max(1, Math.round(res.bytes / 1024))} KB, 1 write).` });
+      }
+    } catch (err) {
+      setBackupMsg({ kind: 'err', text: err instanceof Error ? err.message : 'Cloud backup failed.' });
+    } finally {
+      setBackupBusy(null);
+    }
+  };
+
+  const handleCloudRestore = async () => {
+    if (!user?.uid || !onRestoreBackup) return;
+    setBackupBusy('load');
+    setBackupMsg(null);
+    try {
+      const data = await loadCompactCloudBackup(user.uid);
+      if (!data) {
+        setBackupMsg({ kind: 'err', text: 'No cloud backup found yet. Tap Save to Cloud first.' });
+        return;
+      }
+      onRestoreBackup(data.profiles, data.activeProfileId);
+      setLastBackupAt(Date.now());
+      setBackupMsg({ kind: 'ok', text: `Restored ${data.profiles.length} profile${data.profiles.length === 1 ? '' : 's'} from cloud.` });
+    } catch (err) {
+      setBackupMsg({ kind: 'err', text: err instanceof Error ? err.message : 'Could not restore backup.' });
+    } finally {
+      setBackupBusy(null);
+    }
+  };
+
+  const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !onRestoreBackup) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      try {
+        const text = String(ev.target?.result || '');
+        const data = parseAndValidateBackupJson(text);
+        onRestoreBackup(data.profiles, data.activeProfileId);
+        setBackupMsg({ kind: 'ok', text: `Imported ${data.profiles.length} profile${data.profiles.length === 1 ? '' : 's'} from file.` });
+      } catch (err) {
+        setBackupMsg({ kind: 'err', text: err instanceof Error ? err.message : 'Invalid backup file.' });
+      }
+    };
+    reader.readAsText(file);
+  };
 
   const bracket = AGE_BRACKETS[activeAgeBracket];
   const totalTrials = history.length;
@@ -96,7 +176,7 @@ export const DashboardOverlay: React.FC<DashboardOverlayProps> = ({
   const handleToggleSound = async () => {
     const nextVal = !soundEnabled;
     setSoundEnabled(nextVal);
-    localStorage.setItem('cogfit_sound_enabled', String(nextVal));
+    safeSetLocalStorage('cogfit_sound_enabled', String(nextVal));
 
     if (user?.uid) {
       setIsSavingAudio(true);
@@ -201,6 +281,79 @@ export const DashboardOverlay: React.FC<DashboardOverlayProps> = ({
               </button>
             </div>
           )}
+
+          {/* Compact Storage & Backup Controls */}
+          <div className="pt-2.5 border-t border-slate-800/80 space-y-2">
+            <div className="flex items-center justify-between text-[10px] font-mono text-slate-400">
+              <span>Compact Save: {compactSizeKb} KB / 180 KB</span>
+              {lastBackupAt && (
+                <span>Saved {new Date(lastBackupAt).toLocaleDateString()}</span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+              {user && (
+                <>
+                  <button
+                    type="button"
+                    disabled={backupBusy !== null}
+                    onClick={handleCloudSave}
+                    className="py-1.5 px-2 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 disabled:opacity-50 border border-emerald-500/30 text-emerald-300 text-[10px] font-bold flex items-center justify-center gap-1 cursor-pointer"
+                  >
+                    <CloudUpload className="w-3 h-3" />
+                    <span>{backupBusy === 'save' ? 'Saving...' : 'Cloud Save'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={backupBusy !== null}
+                    onClick={handleCloudRestore}
+                    className="py-1.5 px-2 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/30 disabled:opacity-50 border border-indigo-500/30 text-indigo-300 text-[10px] font-bold flex items-center justify-center gap-1 cursor-pointer"
+                  >
+                    <CloudDownload className="w-3 h-3" />
+                    <span>{backupBusy === 'load' ? 'Loading...' : 'Restore'}</span>
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  exportBackupJson(profiles, activeProfileId);
+                  setBackupMsg({ kind: 'ok', text: `Downloaded backup file (${compactSizeKb} KB).` });
+                }}
+                className="py-1.5 px-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-[10px] font-bold flex items-center justify-center gap-1 cursor-pointer"
+              >
+                <Download className="w-3 h-3" />
+                <span>Export</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => importInputRef.current?.click()}
+                className="py-1.5 px-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-[10px] font-bold flex items-center justify-center gap-1 cursor-pointer"
+              >
+                <Upload className="w-3 h-3" />
+                <span>Import</span>
+              </button>
+              <input
+                ref={importInputRef}
+                type="file"
+                accept="application/json,.json"
+                onChange={handleImportFile}
+                className="hidden"
+              />
+            </div>
+
+            {backupMsg && (
+              <p
+                className={`text-[10px] font-medium rounded-lg px-2 py-1 ${
+                  backupMsg.kind === 'ok'
+                    ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-500/30'
+                    : 'bg-rose-950/60 text-rose-300 border border-rose-500/30'
+                }`}
+              >
+                {backupMsg.text}
+              </p>
+            )}
+          </div>
         </div>
 
         {/* Tab Selection Switch */}

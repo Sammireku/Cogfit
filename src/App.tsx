@@ -11,6 +11,7 @@ import { SpatialOrientationSimulator } from './components/SpatialOrientationSimu
 import { WordSynapseSimulator } from './components/WordSynapseSimulator';
 import { ParentChildCoopGame } from './components/ParentChildCoopGame';
 import { MultiUserProfileModal } from './components/MultiUserProfileModal';
+import { safeSetLocalStorage } from './services/storageService';
 import { GameTrialResult, AgeBracketKey } from './types/godot';
 import { AGE_BRACKETS } from './data/profiles';
 import { OnboardingModal } from './components/OnboardingModal';
@@ -648,16 +649,16 @@ export default function App() {
   const [consecutiveSuccesses, setConsecutiveSuccesses] = useState<number>(0);
   const [consecutiveFailures, setConsecutiveFailures] = useState<number>(0);
 
-  // Save profiles whenever updated
+  // Save profiles safely (prevents uncaught QuotaExceededError crashes)
   const saveProfiles = (updated: UserProfileAccount[]) => {
     setProfiles(updated);
-    localStorage.setItem('cogfit_multiuser_profiles', JSON.stringify(updated));
+    safeSetLocalStorage('cogfit_multiuser_profiles', JSON.stringify(updated));
   };
 
   // Switch Active User
   const handleSelectProfile = (id: string) => {
     setActiveProfileId(id);
-    localStorage.setItem('cogfit_active_profile_id', id);
+    safeSetLocalStorage('cogfit_active_profile_id', id);
     const selected = profiles.find((p) => p.id === id);
     if (selected) {
       setActiveAgeBracket(selected.ageBracket);
@@ -728,6 +729,23 @@ export default function App() {
         localStorage.getItem(`cogfit_warmup_completed_${fallback.id}_${todayStr}`) === 'true'
       );
     }
+  };
+
+  const handleRestoreBackup = (restoredProfiles: UserProfileAccount[], restoredActiveId: string) => {
+    if (!restoredProfiles.length) return;
+    saveProfiles(restoredProfiles);
+    const chosen = restoredProfiles.find((p) => p.id === restoredActiveId) || restoredProfiles[0];
+    setActiveProfileId(chosen.id);
+    safeSetLocalStorage('cogfit_active_profile_id', chosen.id);
+    setActiveAgeBracket(chosen.ageBracket);
+    setBpi(chosen.bpi);
+    setTier(chosen.tier);
+    const todayStr = new Date().toISOString().split('T')[0];
+    try {
+      setWarmupCompletedTodayState(
+        localStorage.getItem(`cogfit_warmup_completed_${chosen.id}_${todayStr}`) === 'true'
+      );
+    } catch {}
   };
 
   // Purchase a Streak Freeze using NeuroCurrency
@@ -1154,6 +1172,7 @@ export default function App() {
         }}
         onOpenMultiUserModal={() => setIsMultiUserModalOpen(true)}
         onOpenCognitiveChallenge={() => setIsCognitiveChallengeModalOpen(true)}
+        onRestoreBackup={handleRestoreBackup}
       />
 
       {/* Cognitive Challenge Staking & Neuro-Currency Store Modal */}

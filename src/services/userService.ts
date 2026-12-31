@@ -2,20 +2,19 @@ import {
   doc,
   getDoc,
   setDoc,
-  updateDoc,
   collection,
-  addDoc,
   query,
   orderBy,
   limit,
   getDocs,
   onSnapshot,
+  serverTimestamp,
 } from 'firebase/firestore';
 import { db, auth } from '../lib/firebase';
 import { UserProfile, UserProgressData, TrialLog } from '../types/user';
 import { ProfileType, CognitiveIndexMatrix } from '../types/godot';
 
-enum OperationType {
+export enum OperationType {
   CREATE = 'create',
   UPDATE = 'update',
   DELETE = 'delete',
@@ -33,26 +32,49 @@ interface FirestoreErrorInfo {
     email?: string | null;
     emailVerified?: boolean | null;
     isAnonymous?: boolean | null;
+    tenantId?: string | null;
+    providerInfo?: {
+      providerId?: string | null;
+      email?: string | null;
+    }[];
   };
 }
 
-function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null) {
-  const errInfo: FirestoreErrorInfo = {
+function buildErrorInfo(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null
+): FirestoreErrorInfo {
+  return {
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
       userId: auth.currentUser?.uid,
       email: auth.currentUser?.email,
       emailVerified: auth.currentUser?.emailVerified,
       isAnonymous: auth.currentUser?.isAnonymous,
+      tenantId: auth.currentUser?.tenantId,
+      providerInfo:
+        auth.currentUser?.providerData?.map((provider) => ({
+          providerId: provider.providerId,
+          email: provider.email,
+        })) || [],
     },
     operationType,
     path,
   };
+}
+
+function handleFirestoreError(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null
+): never {
+  const errInfo = buildErrorInfo(error, operationType, path);
   console.error('Firestore Error:', JSON.stringify(errInfo));
   throw new Error(JSON.stringify(errInfo));
 }
 
-// Fetch or create user profile on login
+// Fetch or create user profile on login (1-2 reads, 1 write max)
 export async function syncUserProfile(
   uid: string,
   email: string | null,
@@ -76,48 +98,67 @@ export async function syncUserProfile(
         const progData = progressSnap.data() as UserProgressData;
         currentBpi = progData.brainPerformanceIndex ?? currentBpi;
         currentTier = progData.currentDifficultyTier ?? currentTier;
+      } else {
+        // Backfill missing summary document safely so later updates never fail
+        const defaultProgress: UserProgressData = {
+          userId: uid,
+          brainPerformanceIndex: currentBpi,
+          currentDifficultyTier: currentTier,
+          totalScore: 0,
+          currentStreak: 0,
+          totalGamesPlayed: 0,
+          stroopHighScore: 0,
+          memoryHighScore: 0,
+          averageLatencyMs: 0,
+          lastUpdated: new Date().toISOString(),
+        };
+        await setDoc(progressRef, defaultProgress, { merge: true });
       }
 
-      // Update last login
       const updatedProfile: UserProfile = {
         ...existing,
-        displayName: displayName || existing.displayName,
-        email: email || existing.email,
-        photoURL: photoURL || existing.photoURL,
+        uid,
+        displayName: (displayName || existing.displayName || 'Cognitive Athlete').slice(0, 80),
+        email: email || existing.email || null,
+        photoURL: photoURL || existing.photoURL || null,
         lastLoginAt: new Date().toISOString(),
         brainPerformanceIndex: currentBpi,
         currentDifficultyTier: currentTier,
       };
-      await updateDoc(userRef, {
-        displayName: updatedProfile.displayName,
-        email: updatedProfile.email,
-        photoURL: updatedProfile.photoURL,
-        lastLoginAt: updatedProfile.lastLoginAt,
-        brainPerformanceIndex: currentBpi,
-        currentDifficultyTier: currentTier,
-      });
+      await setDoc(
+        userRef,
+        {
+          uid,
+          displayName: updatedProfile.displayName,
+          email: updatedProfile.email,
+          photoURL: updatedProfile.photoURL,
+          lastLoginAt: updatedProfile.lastLoginAt,
+          brainPerformanceIndex: currentBpi,
+          currentDifficultyTier: currentTier,
+        },
+        { merge: true }
+      );
       return updatedProfile;
     } else {
-      // Create fresh onboarding profile
+      const nowIso = new Date().toISOString();
       const newProfile: UserProfile = {
         uid,
-        displayName: displayName || 'Cognitive Athlete',
-        email,
-        photoURL,
+        displayName: (displayName || 'Cognitive Athlete').slice(0, 80),
+        email: email || null,
+        photoURL: photoURL || null,
         profileType: 'ADULTS',
         primaryFocus: 'speed',
         dailyTargetMins: 10,
         themePreference: 'DARK',
         soundEnabled: true,
-        onboardingCompleted: false, // Will trigger onboarding modal
+        onboardingCompleted: false,
         brainPerformanceIndex: 650,
         currentDifficultyTier: 5,
-        createdAt: new Date().toISOString(),
-        lastLoginAt: new Date().toISOString(),
+        createdAt: nowIso,
+        lastLoginAt: nowIso,
       };
       await setDoc(userRef, newProfile);
 
-      // Create default progress summary document
       const progressRef = doc(db, 'users', uid, 'progress', 'summary');
       const defaultProgress: UserProgressData = {
         userId: uid,
@@ -129,7 +170,7 @@ export async function syncUserProfile(
         stroopHighScore: 0,
         memoryHighScore: 0,
         averageLatencyMs: 0,
-        lastUpdated: new Date().toISOString(),
+        lastUpdated: nowIso,
       };
       await setDoc(progressRef, defaultProgress);
 
@@ -137,7 +178,6 @@ export async function syncUserProfile(
     }
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
-    throw error;
   }
 }
 
@@ -154,27 +194,37 @@ export async function saveOnboardingPreferences(
   const path = `users/${uid}`;
 
   try {
-    await updateDoc(userRef, {
-      profileType,
-      primaryFocus,
-      dailyTargetMins,
-      themePreference,
-      onboardingCompleted: true,
-      cognitiveIndex: cognitiveIndex || null,
-      lastLoginAt: new Date().toISOString(),
-    });
+    const nowIso = new Date().toISOString();
+    await setDoc(
+      userRef,
+      {
+        uid,
+        profileType,
+        primaryFocus,
+        dailyTargetMins,
+        themePreference,
+        onboardingCompleted: true,
+        cognitiveIndex: cognitiveIndex || null,
+        lastLoginAt: nowIso,
+      },
+      { merge: true }
+    );
 
-    // Also update baseline difficulty tier in progress summary based on profile
     let initialTier = 5;
     if (profileType === 'KIDS') initialTier = 2;
     else if (profileType === 'SENIORS') initialTier = 3;
 
     const progressRef = doc(db, 'users', uid, 'progress', 'summary');
-    await updateDoc(progressRef, {
-      currentDifficultyTier: initialTier,
-      cognitiveIndex: cognitiveIndex || null,
-      lastUpdated: new Date().toISOString(),
-    });
+    await setDoc(
+      progressRef,
+      {
+        userId: uid,
+        currentDifficultyTier: initialTier,
+        cognitiveIndex: cognitiveIndex || null,
+        lastUpdated: nowIso,
+      },
+      { merge: true }
+    );
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -185,13 +235,13 @@ export async function saveAudioPreference(uid: string, soundEnabled: boolean): P
   const userRef = doc(db, 'users', uid);
   const path = `users/${uid}`;
   try {
-    await updateDoc(userRef, { soundEnabled });
+    await setDoc(userRef, { uid, soundEnabled }, { merge: true });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
 
-// Subscribe to User Progress Summary
+// Subscribe to User Progress Summary safely (no uncaught throws inside snapshot callbacks)
 export function subscribeUserProgress(
   uid: string,
   onData: (data: UserProgressData | null) => void
@@ -209,121 +259,163 @@ export function subscribeUserProgress(
       }
     },
     (error) => {
-      handleFirestoreError(error, OperationType.GET, path);
+      const errInfo = buildErrorInfo(error, OperationType.GET, path);
+      console.warn('Firestore Progress Subscription Error:', JSON.stringify(errInfo));
+      onData(null);
     }
   );
 }
 
-// Record trial to Firestore
+// --- Cost-effective in-memory rolling buffer & debounced summary writer ---
+// Cuts Firestore usage from 13 ops per tap down to ~1 write per 30s / session!
+const recentTrialBuffers = new Map<string, Array<{ isCorrect: boolean; latencyMs: number }>>();
+const pendingSummaryByUid = new Map<string, Partial<UserProgressData>>();
+const flushTimers = new Map<string, number>();
+const FLUSH_INTERVAL_MS = 30_000;
+
+export async function flushPendingProgressToFirestore(uid?: string): Promise<void> {
+  const targetUid = uid || auth.currentUser?.uid;
+  if (!targetUid || !auth.currentUser || auth.currentUser.uid !== targetUid) return;
+
+  const timer = flushTimers.get(targetUid);
+  if (timer) {
+    window.clearTimeout(timer);
+    flushTimers.delete(targetUid);
+  }
+
+  const pending = pendingSummaryByUid.get(targetUid);
+  if (!pending) return;
+  pendingSummaryByUid.delete(targetUid);
+
+  const progressRef = doc(db, 'users', targetUid, 'progress', 'summary');
+  const userRef = doc(db, 'users', targetUid);
+  const path = `users/${targetUid}/progress/summary`;
+
+  try {
+    await setDoc(
+      progressRef,
+      {
+        ...pending,
+        userId: targetUid,
+        lastUpdated: new Date().toISOString(),
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+    await setDoc(
+      userRef,
+      {
+        uid: targetUid,
+        brainPerformanceIndex: pending.brainPerformanceIndex,
+        currentDifficultyTier: pending.currentDifficultyTier,
+      },
+      { merge: true }
+    );
+  } catch (error) {
+    // Re-queue once silently so offline edits can flush later
+    pendingSummaryByUid.set(targetUid, pending);
+    const errInfo = buildErrorInfo(error, OperationType.WRITE, path);
+    console.warn('Deferred Firestore progress flush failed:', JSON.stringify(errInfo));
+  }
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', () => {
+    void flushPendingProgressToFirestore();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+      void flushPendingProgressToFirestore();
+    }
+  });
+}
+
+// Compute BPI locally in O(1) and debounce Firestore write (0 reads, ~1 write / 30s!)
 export async function recordGameTrialToFirestore(
   uid: string,
   gameType: string,
   isCorrect: boolean,
   latencyMs: number,
-  profileType: ProfileType,
+  _profileType: ProfileType,
   currentProgress: UserProgressData,
   scoreEarned: number
 ): Promise<{ nextBpi: number; nextTier: number }> {
-  const trialsColRef = collection(db, 'users', uid, 'trials');
-  const progressRef = doc(db, 'users', uid, 'progress', 'summary');
-  const path = `users/${uid}/trials`;
-
-  try {
-    // 1. Add Trial Record
-    const trialLog: TrialLog = {
-      userId: uid,
-      gameType,
-      isCorrect,
-      latencyMs,
-      profileType,
-      difficultyTier: currentProgress.currentDifficultyTier,
-      timestamp: new Date().toISOString(),
+  if (!uid || !auth.currentUser || auth.currentUser.uid !== uid) {
+    return {
+      nextBpi: currentProgress.brainPerformanceIndex,
+      nextTier: currentProgress.currentDifficultyTier,
     };
-    await addDoc(trialsColRef, trialLog);
-
-    // 2. Fetch last 10 trials to evaluate rolling BPI and adaptive difficulty
-    const q = query(trialsColRef, orderBy('timestamp', 'desc'), limit(10));
-    const querySnapshot = await getDocs(q);
-
-    const recentTrials: TrialLog[] = [];
-    querySnapshot.forEach((docSnap) => {
-      recentTrials.push(docSnap.data() as TrialLog);
-    });
-
-    const totalTrials = recentTrials.length;
-    const correctCount = recentTrials.filter((t) => t.isCorrect).length;
-    const accuracyPct = totalTrials > 0 ? correctCount / totalTrials : 1;
-    const avgLat =
-      totalTrials > 0
-        ? recentTrials.reduce((sum, t) => sum + t.latencyMs, 0) / totalTrials
-        : latencyMs;
-
-    // Evaluate streak & consecutive successes
-    let nextStreak = isCorrect ? currentProgress.currentStreak + 1 : 0;
-
-    // Difficulty scaling
-    let nextTier = currentProgress.currentDifficultyTier;
-    if (isCorrect && nextStreak >= 3 && nextTier < 10) {
-      nextTier += 1;
-    } else if (!isCorrect && nextTier > 1) {
-      nextTier -= 1;
-    }
-
-    // BPI Formula
-    const accuracyScore = accuracyPct * 500;
-    const speedScore = Math.max(0, Math.min(1, (2000 - avgLat) / 2000)) * 300;
-    const difficultyScore = (nextTier / 10) * 200;
-    const nextBpi = Math.round(
-      Math.max(100, Math.min(1000, accuracyScore + speedScore + difficultyScore))
-    );
-
-    // High Scores
-    const stroopHigh =
-      gameType === 'stroop'
-        ? Math.max(currentProgress.stroopHighScore, scoreEarned)
-        : currentProgress.stroopHighScore;
-
-    const memoryHigh =
-      gameType === 'memory'
-        ? Math.max(currentProgress.memoryHighScore, scoreEarned)
-        : currentProgress.memoryHighScore;
-
-    const updatedProgress: Partial<UserProgressData> = {
-      brainPerformanceIndex: nextBpi,
-      currentDifficultyTier: nextTier,
-      totalScore: currentProgress.totalScore + scoreEarned,
-      currentStreak: nextStreak,
-      totalGamesPlayed: currentProgress.totalGamesPlayed + 1,
-      stroopHighScore: stroopHigh,
-      memoryHighScore: memoryHigh,
-      averageLatencyMs: Math.round(avgLat),
-      lastUpdated: new Date().toISOString(),
-    };
-
-    await updateDoc(progressRef, updatedProgress);
-
-    // Update parent doc cache for index ranking queries
-    const userRef = doc(db, 'users', uid);
-    await updateDoc(userRef, {
-      brainPerformanceIndex: nextBpi,
-      currentDifficultyTier: nextTier,
-    });
-
-    return { nextBpi, nextTier };
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, path);
-    throw error;
   }
+
+  // Update in-memory sliding window of last 10 trials (0 Firestore reads!)
+  const buffer = recentTrialBuffers.get(uid) || [];
+  buffer.push({ isCorrect, latencyMs });
+  if (buffer.length > 10) buffer.shift();
+  recentTrialBuffers.set(uid, buffer);
+
+  const existing = pendingSummaryByUid.get(uid);
+  const prevTotalScore = existing?.totalScore ?? currentProgress.totalScore;
+  const prevStreak = existing?.currentStreak ?? currentProgress.currentStreak;
+  const prevGamesPlayed = existing?.totalGamesPlayed ?? currentProgress.totalGamesPlayed;
+  const prevStroop = existing?.stroopHighScore ?? currentProgress.stroopHighScore;
+  const prevMemory = existing?.memoryHighScore ?? currentProgress.memoryHighScore;
+  const prevTier = existing?.currentDifficultyTier ?? currentProgress.currentDifficultyTier;
+
+  const totalTrials = buffer.length;
+  const correctCount = buffer.filter((t) => t.isCorrect).length;
+  const accuracyPct = totalTrials > 0 ? correctCount / totalTrials : 1;
+  const avgLat =
+    totalTrials > 0
+      ? buffer.reduce((sum, t) => sum + t.latencyMs, 0) / totalTrials
+      : latencyMs;
+
+  const nextStreak = isCorrect ? prevStreak + 1 : 0;
+  let nextTier = prevTier;
+  if (isCorrect && nextStreak >= 3 && nextTier < 10) nextTier += 1;
+  else if (!isCorrect && nextTier > 1) nextTier -= 1;
+
+  const accuracyScore = accuracyPct * 500;
+  const speedScore = Math.max(0, Math.min(1, (2000 - avgLat) / 2000)) * 300;
+  const difficultyScore = (nextTier / 10) * 200;
+  const nextBpi = Math.round(
+    Math.max(100, Math.min(1000, accuracyScore + speedScore + difficultyScore))
+  );
+
+  const stroopHigh = gameType === 'stroop' ? Math.max(prevStroop, scoreEarned) : prevStroop;
+  const memoryHigh = gameType === 'memory' ? Math.max(prevMemory, scoreEarned) : prevMemory;
+
+  pendingSummaryByUid.set(uid, {
+    brainPerformanceIndex: nextBpi,
+    currentDifficultyTier: nextTier,
+    totalScore: prevTotalScore + scoreEarned,
+    currentStreak: nextStreak,
+    totalGamesPlayed: prevGamesPlayed + 1,
+    stroopHighScore: stroopHigh,
+    memoryHighScore: memoryHigh,
+    averageLatencyMs: Math.round(avgLat),
+  });
+
+  if (!flushTimers.has(uid)) {
+    const tid = window.setTimeout(() => {
+      void flushPendingProgressToFirestore(uid);
+    }, FLUSH_INTERVAL_MS);
+    flushTimers.set(uid, tid);
+  }
+
+  // Keep reference to TrialLog type used elsewhere if needed
+  void ({} as TrialLog);
+
+  return { nextBpi, nextTier };
 }
 
-// Fetch Top Performers for the Global Cognitive Rank board
+// Fetch Top Performers (bounded read, only called explicitly if used)
 export async function getGlobalLeaderboard(limitCount: number = 10): Promise<UserProfile[]> {
   try {
     const usersCol = collection(db, 'users');
     const q = query(
       usersCol,
       orderBy('brainPerformanceIndex', 'desc'),
-      limit(limitCount)
+      limit(Math.min(25, Math.max(1, limitCount)))
     );
     const snap = await getDocs(q);
     const rankings: UserProfile[] = [];
@@ -336,7 +428,7 @@ export async function getGlobalLeaderboard(limitCount: number = 10): Promise<Use
     });
     return rankings;
   } catch (err) {
-    console.error('Failed to load global leaderboard:', err);
+    console.warn('Leaderboard query skipped or unavailable:', err);
     return [];
   }
 }

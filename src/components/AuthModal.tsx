@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { Brain, UserCheck, Lock } from 'lucide-react';
+import { Brain, UserCheck, Lock, AlertCircle } from 'lucide-react';
 import { ResponsiveModalShell } from './ResponsiveModalShell';
 
 interface AuthModalProps {
@@ -10,13 +10,34 @@ interface AuthModalProps {
 
 export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
   const { loginWithGoogle, loginAsGuest, loading } = useAuth();
+  const [authError, setAuthError] = useState<string | null>(null);
 
   if (!isOpen) return null;
+
+  const formatAuthError = (err: unknown): string => {
+    const code = (err as { code?: string })?.code || '';
+    if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+      return 'Sign-in window was closed before completing.';
+    }
+    if (code === 'auth/popup-blocked') {
+      return 'Popup was blocked by your browser. Please allow popups and try again.';
+    }
+    if (code === 'auth/operation-not-allowed') {
+      return 'This sign-in method is not enabled yet. Try Google Sign-In or continue locally.';
+    }
+    if (code === 'auth/network-request-failed') {
+      return 'Network error. Check your connection and try again.';
+    }
+    return 'Could not sign in right now. Your progress remains safely saved on this device.';
+  };
 
   return (
     <ResponsiveModalShell
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={() => {
+        setAuthError(null);
+        onClose();
+      }}
       variant="dark"
       maxWidthClass="max-w-md"
       title="Sync Your Progress"
@@ -29,18 +50,30 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
     >
       <div className="space-y-5">
         <p className="text-xs sm:text-sm text-slate-300 text-center leading-relaxed">
-          Sign in to track your Brain Performance Index (BPI), save roadmap progress, and unlock custom cognitive profiles.
+          Sign in to back up all player profiles in one compact cloud save, or continue locally and export free backups anytime.
         </p>
+
+        {authError && (
+          <div className="p-3 rounded-xl bg-rose-950/60 border border-rose-500/40 text-xs text-rose-200 flex items-start gap-2">
+            <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+            <span>{authError}</span>
+          </div>
+        )}
 
         <div className="space-y-3">
           <button
             type="button"
             onClick={async () => {
-              await loginWithGoogle();
-              onClose();
+              setAuthError(null);
+              try {
+                await loginWithGoogle();
+                onClose();
+              } catch (err) {
+                setAuthError(formatAuthError(err));
+              }
             }}
             disabled={loading}
-            className="w-full py-3.5 px-4 bg-white hover:bg-slate-100 text-slate-900 font-bold rounded-xl transition-all flex items-center justify-center gap-3 text-sm shadow-md cursor-pointer"
+            className="w-full py-3.5 px-4 bg-white hover:bg-slate-100 disabled:opacity-60 text-slate-900 font-bold rounded-xl transition-all flex items-center justify-center gap-3 text-sm shadow-md cursor-pointer"
           >
             <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24">
               <path
@@ -66,11 +99,16 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
           <button
             type="button"
             onClick={async () => {
-              await loginAsGuest();
-              onClose();
+              setAuthError(null);
+              try {
+                await loginAsGuest();
+                onClose();
+              } catch (err) {
+                setAuthError(formatAuthError(err));
+              }
             }}
             disabled={loading}
-            className="w-full py-3 px-4 bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold rounded-xl transition-all flex items-center justify-center gap-2 text-xs cursor-pointer"
+            className="w-full py-3 px-4 bg-slate-800 hover:bg-slate-700 disabled:opacity-60 text-slate-200 font-semibold rounded-xl transition-all flex items-center justify-center gap-2 text-xs cursor-pointer"
           >
             <UserCheck className="w-4 h-4 text-emerald-400" />
             <span>Continue as Guest</span>
@@ -79,7 +117,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
 
         <div className="flex items-center gap-2 text-[11px] text-slate-400 justify-center font-mono">
           <Lock className="w-3 h-3" />
-          <span>Encrypted Firestore Sync · Private &amp; Secure</span>
+          <span>Compact Firestore Sync · Private &amp; Secure</span>
         </div>
       </div>
     </ResponsiveModalShell>

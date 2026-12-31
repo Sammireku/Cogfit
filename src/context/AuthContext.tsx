@@ -2,7 +2,12 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import { User as FirebaseUser, onAuthStateChanged } from 'firebase/auth';
 import { auth, signInWithGoogle, signInAsGuest, signOutUser } from '../lib/firebase';
 import { UserProfile, UserProgressData } from '../types/user';
-import { syncUserProfile, saveOnboardingPreferences, subscribeUserProgress } from '../services/userService';
+import {
+  syncUserProfile,
+  saveOnboardingPreferences,
+  subscribeUserProgress,
+  flushPendingProgressToFirestore,
+} from '../services/userService';
 import { ProfileType, CognitiveIndexMatrix } from '../types/godot';
 
 interface AuthContextType {
@@ -10,6 +15,7 @@ interface AuthContextType {
   profile: UserProfile | null;
   progress: UserProgressData | null;
   loading: boolean;
+  authReady: boolean;
   loginWithGoogle: () => Promise<void>;
   loginAsGuest: () => Promise<void>;
   logout: () => Promise<void>;
@@ -30,8 +36,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [progress, setProgress] = useState<UserProgressData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [authReady, setAuthReady] = useState(false);
 
-  // Auth listener
+  // Auth listener: sync profile BEFORE attaching progress listener to avoid races
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
       setUser(fbUser);
@@ -45,28 +52,30 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           );
           setProfile(syncedProfile);
         } catch (err) {
-          console.error('Failed to sync profile:', err);
+          console.warn('Could not sync cloud profile (continuing offline):', err);
+          setProfile(null);
         }
       } else {
         setProfile(null);
         setProgress(null);
       }
+      setAuthReady(true);
       setLoading(false);
     });
 
     return () => unsubscribe();
   }, []);
 
-  // Progress listener
+  // Single progress summary listener gated on authReady & synced profile
+  const activeUid = user?.uid;
+  const hasSyncedProfile = Boolean(profile && profile.uid === activeUid);
   useEffect(() => {
-    if (!user) return;
-    const unsubProgress = subscribeUserProgress(user.uid, (data) => {
-      if (data) {
-        setProgress(data);
-      }
+    if (!authReady || !activeUid || !hasSyncedProfile) return;
+    const unsubProgress = subscribeUserProgress(activeUid, (data) => {
+      if (data) setProgress(data);
     });
     return () => unsubProgress();
-  }, [user]);
+  }, [authReady, activeUid, hasSyncedProfile]);
 
   const loginWithGoogle = async () => {
     setLoading(true);
@@ -89,6 +98,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const logout = async () => {
     setLoading(true);
     try {
+      await flushPendingProgressToFirestore();
       await signOutUser();
       setUser(null);
       setProfile(null);
@@ -114,7 +124,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       themePreference,
       cognitiveIndex
     );
-    // Local profile update
     setProfile((prev) =>
       prev
         ? {
@@ -143,6 +152,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         profile,
         progress,
         loading,
+        authReady,
         loginWithGoogle,
         loginAsGuest,
         logout,
