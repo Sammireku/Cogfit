@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { recordGameTrialToFirestore } from '../services/userService';
 import confetti from 'canvas-confetti';
 import { Sparkles, Flame, Award, HelpCircle, CheckCircle, XCircle } from 'lucide-react';
+import { ResponsiveModalShell } from './ResponsiveModalShell';
 
 interface WordSynapseProps {
   activeAgeBracket: AgeBracketKey;
@@ -13,6 +14,7 @@ interface WordSynapseProps {
   currentBPI: number;
   currentTier: number;
   soundEnabled: boolean;
+  isPaused?: boolean;
 }
 
 interface WordSynapsePuzzle {
@@ -30,6 +32,7 @@ export const WordSynapseSimulator: React.FC<WordSynapseProps> = ({
   currentBPI,
   currentTier,
   soundEnabled,
+  isPaused = false,
 }) => {
   const { user, progress } = useAuth();
   const profile = AGE_BRACKETS[activeAgeBracket];
@@ -48,6 +51,19 @@ export const WordSynapseSimulator: React.FC<WordSynapseProps> = ({
   const [shuffledOptions, setShuffledOptions] = useState<string[]>([]);
   const [startTime, setStartTime] = useState(0);
   const [totalTrials, setTotalTrials] = useState(0);
+  const pausedAtRef = React.useRef<number | null>(null);
+
+  useEffect(() => {
+    if (isPaused) {
+      if (isPlaying && pausedAtRef.current === null) {
+        pausedAtRef.current = performance.now();
+      }
+    } else if (pausedAtRef.current !== null) {
+      const pausedMs = performance.now() - pausedAtRef.current;
+      setStartTime((prev) => prev + pausedMs);
+      pausedAtRef.current = null;
+    }
+  }, [isPaused, isPlaying]);
 
   // Limit timers
   const baseTimeLimit = difficultyLevel === 'easy' ? 4.8 : difficultyLevel === 'intermediate' ? 3.2 : 2.0;
@@ -113,7 +129,7 @@ export const WordSynapseSimulator: React.FC<WordSynapseProps> = ({
   };
 
   const handleOptionSelect = (word: string) => {
-    if (!isPlaying || !activePuzzle) return;
+    if (!isPlaying || isPaused || !activePuzzle) return;
 
     const latencyMs = Math.round(performance.now() - startTime);
     const correct = word === activePuzzle.correctMatch;
@@ -281,36 +297,32 @@ export const WordSynapseSimulator: React.FC<WordSynapseProps> = ({
       </div>
 
       {/* Help Tutorial */}
-      {isTutorialOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-150">
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 max-w-sm w-full space-y-4 text-slate-200">
-            <h3 className="text-base font-bold text-white flex items-center gap-1.5 border-b border-slate-800 pb-2">
-              <Sparkles className="w-4 h-4 text-pink-400" />
-              <span>How to Play Word Synapse</span>
-            </h3>
-            <div className="text-xs space-y-2.5 leading-relaxed">
-              <p>
-                This rapid vocabulary test exercises your **semantic memory networks** and **verbal fluency**.
-              </p>
-              <p>
-                1. Read the semantic cue instruction (e.g. Find Synonym vs Antonym vs Rhyme).
-              </p>
-              <p>
-                2. Examine the core word in the black card.
-              </p>
-              <p>
-                3. Choose the corresponding correct term from the candidate tiles as fast as possible.
-              </p>
-            </div>
-            <button
-              onClick={() => setIsTutorialOpen(false)}
-              className="w-full py-2 bg-pink-600 hover:bg-pink-500 text-white font-bold rounded-xl text-xs cursor-pointer"
-            >
-              Close Tutorial
-            </button>
-          </div>
+      <ResponsiveModalShell
+        isOpen={isTutorialOpen}
+        onClose={() => setIsTutorialOpen(false)}
+        variant="dark"
+        maxWidthClass="max-w-sm"
+        title="How to Play Word Synapse"
+        icon={<Sparkles className="w-4 h-4 text-pink-400" />}
+        footer={
+          <button
+            type="button"
+            onClick={() => setIsTutorialOpen(false)}
+            className="w-full py-2.5 bg-pink-600 hover:bg-pink-500 text-white font-bold rounded-xl text-xs cursor-pointer"
+          >
+            Got It — Back to Game
+          </button>
+        }
+      >
+        <div className="text-xs space-y-2.5 leading-relaxed text-slate-200">
+          <p>
+            This rapid vocabulary test exercises your <strong>semantic memory networks</strong> and <strong>verbal fluency</strong>.
+          </p>
+          <p>1. Read the semantic cue instruction (e.g. Find Synonym vs Antonym vs Rhyme).</p>
+          <p>2. Examine the core word in the center card.</p>
+          <p>3. Choose the matching term from the candidate tiles as fast as possible.</p>
         </div>
-      )}
+      </ResponsiveModalShell>
     </div>
   );
 };

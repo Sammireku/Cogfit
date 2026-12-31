@@ -131,8 +131,8 @@ export function getUserGameLevelProgress(
   if (!profile?.gameLevelProgress || !profile.gameLevelProgress[gameId]) {
     return {
       currentLevel: 1,
-      maxUnlockedLevel: 2,
-      totalStars: 1,
+      maxUnlockedLevel: 1,
+      totalStars: 0,
     };
   }
   return profile.gameLevelProgress[gameId];

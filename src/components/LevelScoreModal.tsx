@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { RefreshCw, AlertTriangle, CheckCircle2, Star } from 'lucide-react';
 import { triggerHaptic } from '../utils/haptics';
+import { ResponsiveModalShell } from './ResponsiveModalShell';
 
 interface LevelScoreModalProps {
   isOpen: boolean;
@@ -14,6 +15,7 @@ interface LevelScoreModalProps {
   onRetry: () => void;
   onNextLevel: () => void;
   onClose: () => void;
+  onBack?: () => void;
 }
 
 export const LevelScoreModal: React.FC<LevelScoreModalProps> = ({
@@ -28,6 +30,7 @@ export const LevelScoreModal: React.FC<LevelScoreModalProps> = ({
   onRetry,
   onNextLevel,
   onClose,
+  onBack,
 }) => {
   const accuracyPct = totalQuestions > 0 ? Math.round((correctAnswers / totalQuestions) * 100) : 0;
   const isBelowHalf = accuracyPct < 50;
@@ -54,91 +57,20 @@ export const LevelScoreModal: React.FC<LevelScoreModalProps> = ({
   const gradeInfo = getGrade(accuracyPct);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1E1B4B]/55 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-      <div className="bg-white border border-[#E8E8F0] rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl space-y-5 text-center relative overflow-hidden">
-        <div className="space-y-1">
-          <div className="flex items-center justify-center gap-2 text-xs font-bold text-[#7C7B99] uppercase tracking-wider">
-            <span>{gameTitle}</span>
-            <span>·</span>
-            <span className="text-[#635BFF] tabular-nums">
-              Level {currentLevel} of {maxLevels}
-            </span>
-          </div>
-          <h3 className="text-2xl font-extrabold text-[#1E1B4B] tracking-tight">
-            {isBelowHalf ? 'Level Incomplete' : 'Level Completed!'}
-          </h3>
-        </div>
-
-        <div
-          className={`p-5 rounded-2xl border ${
-            isBelowHalf
-              ? 'bg-[#FFF2F0] border-[#FADBD6] text-[#9A3412]'
-              : 'bg-[#D1FAE5]/60 border-[#A7F3D0] text-[#065F46]'
-          }`}
-        >
-          <div className="flex items-center justify-center gap-1.5 mb-2">
-            {[...Array(3)].map((_, i) => (
-              <Star
-                key={i}
-                className={`w-6 h-6 ${
-                  i < gradeInfo.stars
-                    ? 'text-[#F59E0B] fill-[#FBBF24]'
-                    : 'text-[#CBD5E1]'
-                }`}
-              />
-            ))}
-          </div>
-
-          <div className="text-5xl font-extrabold my-1 tracking-tight tabular-nums">
-            <span className={gradeInfo.color}>{gradeInfo.grade}</span>
-          </div>
-
-          <span className="text-xs font-extrabold block text-[#1E1B4B]">{gradeInfo.label}</span>
-          <span className="text-xs font-semibold text-[#5C5B7A] mt-0.5 block tabular-nums">
-            {correctAnswers} of {totalQuestions} Correct ({accuracyPct}%)
-          </span>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3 text-xs">
-          <div className="bg-[#FAF9F5] p-3.5 rounded-2xl border border-[#E8E8F0]">
-            <span className="text-[10px] font-bold text-[#7C7B99] block uppercase tracking-wider">
-              Final Score
-            </span>
-            <span className="text-lg font-extrabold text-[#1E1B4B] mt-0.5 block tabular-nums">
-              +{score} pts
-            </span>
-          </div>
-          <div className="bg-[#FAF9F5] p-3.5 rounded-2xl border border-[#E8E8F0]">
-            <span className="text-[10px] font-bold text-[#7C7B99] block uppercase tracking-wider">
-              Avg Latency
-            </span>
-            <span className="text-lg font-extrabold text-[#635BFF] mt-0.5 block tabular-nums">
-              {averageLatencyMs} ms
-            </span>
-          </div>
-        </div>
-
-        {isBelowHalf ? (
-          <div className="p-3.5 bg-[#FFF2F0] border border-[#FADBD6] rounded-2xl text-left flex items-start gap-2.5">
-            <AlertTriangle className="w-4 h-4 text-[#F97360] shrink-0 mt-0.5" />
-            <p className="text-xs text-[#9A3412] leading-relaxed">
-              <strong>Passing Threshold: 50%.</strong> Retry this level to build stronger rhythm
-              before advancing.
-            </p>
-          </div>
-        ) : (
-          <div className="p-3.5 bg-[#EFEBFF] border border-[#DDD6FE] rounded-2xl text-left flex items-start gap-2.5">
-            <CheckCircle2 className="w-4 h-4 text-[#635BFF] shrink-0 mt-0.5" />
-            <p className="text-xs text-[#4C1D95] leading-relaxed">
-              <strong>Threshold Reached!</strong> Stars saved and the next difficulty step is
-              ready.
-            </p>
-          </div>
-        )}
-
-        <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+    <ResponsiveModalShell
+      isOpen={isOpen}
+      onClose={onClose}
+      onBack={onBack || onClose}
+      onCancel={onClose}
+      variant="light"
+      maxWidthClass="max-w-md"
+      title={gameTitle}
+      subtitle={`Level ${currentLevel} of ${maxLevels}`}
+      footer={
+        <div className="flex flex-col sm:flex-row gap-2">
           {isBelowHalf ? (
             <button
+              type="button"
               onClick={() => {
                 triggerHaptic('tap');
                 onRetry();
@@ -151,17 +83,19 @@ export const LevelScoreModal: React.FC<LevelScoreModalProps> = ({
           ) : (
             <>
               <button
+                type="button"
                 onClick={() => {
                   triggerHaptic('tap');
                   onRetry();
                 }}
-                className="py-3 px-4 bg-[#FAF9F5] hover:bg-[#EFEBFF] border border-[#E8E8F0] text-[#1E1B4B] font-bold rounded-xl transition-colors text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                className="py-3 px-4 bg-white hover:bg-[#EFEBFF] border border-[#E8E8F0] text-[#1E1B4B] font-bold rounded-xl transition-colors text-xs flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
                 <span>Replay</span>
               </button>
 
               <button
+                type="button"
                 onClick={() => {
                   triggerHaptic('tap');
                   if (currentLevel < maxLevels) {
@@ -181,7 +115,80 @@ export const LevelScoreModal: React.FC<LevelScoreModalProps> = ({
             </>
           )}
         </div>
+      }
+    >
+      <div className="space-y-4 text-center">
+        <h3 className="text-xl sm:text-2xl font-extrabold text-[#1E1B4B] tracking-tight">
+          {isBelowHalf ? 'Level Incomplete' : 'Level Completed!'}
+        </h3>
+
+        <div
+          className={`p-4 sm:p-5 rounded-2xl border ${
+            isBelowHalf
+              ? 'bg-[#FFF2F0] border-[#FADBD6] text-[#9A3412]'
+              : 'bg-[#D1FAE5]/60 border-[#A7F3D0] text-[#065F46]'
+          }`}
+        >
+          <div className="flex items-center justify-center gap-1.5 mb-2">
+            {[...Array(3)].map((_, i) => (
+              <Star
+                key={i}
+                className={`w-6 h-6 ${
+                  i < gradeInfo.stars
+                    ? 'text-[#F59E0B] fill-[#FBBF24]'
+                    : 'text-[#CBD5E1]'
+                }`}
+              />
+            ))}
+          </div>
+
+          <div className="text-4xl sm:text-5xl font-extrabold my-1 tracking-tight tabular-nums">
+            <span className={gradeInfo.color}>{gradeInfo.grade}</span>
+          </div>
+
+          <span className="text-xs font-extrabold block text-[#1E1B4B]">{gradeInfo.label}</span>
+          <span className="text-xs font-semibold text-[#5C5B7A] mt-0.5 block tabular-nums">
+            {correctAnswers} of {totalQuestions} Correct ({accuracyPct}%)
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 text-xs">
+          <div className="bg-[#FAF9F5] p-3 rounded-2xl border border-[#E8E8F0]">
+            <span className="text-[10px] font-bold text-[#7C7B99] block uppercase tracking-wider">
+              Final Score
+            </span>
+            <span className="text-base sm:text-lg font-extrabold text-[#1E1B4B] mt-0.5 block tabular-nums">
+              +{score} pts
+            </span>
+          </div>
+          <div className="bg-[#FAF9F5] p-3 rounded-2xl border border-[#E8E8F0]">
+            <span className="text-[10px] font-bold text-[#7C7B99] block uppercase tracking-wider">
+              Avg Latency
+            </span>
+            <span className="text-base sm:text-lg font-extrabold text-[#635BFF] mt-0.5 block tabular-nums">
+              {averageLatencyMs} ms
+            </span>
+          </div>
+        </div>
+
+        {isBelowHalf ? (
+          <div className="p-3 bg-[#FFF2F0] border border-[#FADBD6] rounded-2xl text-left flex items-start gap-2.5">
+            <AlertTriangle className="w-4 h-4 text-[#F97360] shrink-0 mt-0.5" />
+            <p className="text-xs text-[#9A3412] leading-relaxed">
+              <strong>Passing Threshold: 50%.</strong> Retry this level to build stronger rhythm
+              before advancing along your roadmap.
+            </p>
+          </div>
+        ) : (
+          <div className="p-3 bg-[#EFEBFF] border border-[#DDD6FE] rounded-2xl text-left flex items-start gap-2.5">
+            <CheckCircle2 className="w-4 h-4 text-[#635BFF] shrink-0 mt-0.5" />
+            <p className="text-xs text-[#4C1D95] leading-relaxed">
+              <strong>Threshold Reached!</strong> Stars saved and your next progression step is
+              ready.
+            </p>
+          </div>
+        )}
       </div>
-    </div>
+    </ResponsiveModalShell>
   );
 };

@@ -13,6 +13,7 @@ import {
   FileDown, 
   Award 
 } from 'lucide-react';
+import { ResponsiveModalShell } from './ResponsiveModalShell';
 
 interface BrainWellnessSuiteProps {
   currentTheme: 'playful' | 'neumorphic' | 'highcontrast';
@@ -430,40 +431,39 @@ export const BrainWellnessSuite: React.FC<BrainWellnessSuiteProps> = ({
       </div>
 
       {/* Caregiver Link Share Portal Modal overlay */}
-      {showPortalModal && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/80 backdrop-blur-md p-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 max-w-md w-full space-y-4">
-            <h3 className="text-sm font-black text-white">👨‍👩‍👧 Caregiver Secure Access configuration</h3>
-            <p className="text-xs text-slate-300 leading-normal">
-              This establishes a remote, aggregate read-only link complying with COPPA/HIPAA regulations. The recipient can observe the user's weekly cognitive trajectory averages without seeing raw game histories.
-            </p>
+      <ResponsiveModalShell
+        isOpen={showPortalModal}
+        onClose={() => setShowPortalModal(false)}
+        onBack={() => setShowPortalModal(false)}
+        onCancel={() => setShowPortalModal(false)}
+        variant="dark"
+        zIndexClass="z-[100]"
+        maxWidthClass="max-w-md"
+        title="👨‍👩‍👧 Caregiver Secure Access"
+        subtitle="COPPA / HIPAA Aggregate Read-Only Link"
+        bodyClassName="px-4 py-4 sm:px-6 sm:py-5 space-y-4"
+      >
+        <p className="text-xs text-slate-300 leading-normal">
+          This establishes a remote, aggregate read-only link complying with COPPA/HIPAA regulations. The recipient can observe the user's weekly cognitive trajectory averages without seeing raw game histories.
+        </p>
 
-            <button
-              onClick={copyCaregiverLink}
-              className="w-full py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl text-xs uppercase flex items-center justify-center gap-2 transition-all cursor-pointer shadow-md"
-            >
-              {portalCopied ? (
-                <>
-                  <Check className="w-4 h-4 text-emerald-300" />
-                  <span>Secure Share Link Copied!</span>
-                </>
-              ) : (
-                <>
-                  <Share2 className="w-4 h-4" />
-                  <span>Generate secure portal link</span>
-                </>
-              )}
-            </button>
-
-            <button
-              onClick={() => setShowPortalModal(false)}
-              className="w-full py-2 bg-slate-800 text-slate-300 hover:bg-slate-700 rounded-xl text-xs font-bold transition-all cursor-pointer"
-            >
-              Close
-            </button>
-          </div>
-        </div>
-      )}
+        <button
+          onClick={copyCaregiverLink}
+          className="w-full py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl text-xs uppercase flex items-center justify-center gap-2 transition-all cursor-pointer shadow-md"
+        >
+          {portalCopied ? (
+            <>
+              <Check className="w-4 h-4 text-emerald-300" />
+              <span>Secure Share Link Copied!</span>
+            </>
+          ) : (
+            <>
+              <Share2 className="w-4 h-4" />
+              <span>Generate secure portal link</span>
+            </>
+          )}
+        </button>
+      </ResponsiveModalShell>
 
     </div>
   );

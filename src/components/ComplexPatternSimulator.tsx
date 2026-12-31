@@ -8,6 +8,7 @@ interface ComplexPatternSimulatorProps {
   currentBPI?: number;
   currentTier?: number;
   soundEnabled?: boolean;
+  isPaused?: boolean;
 }
 
 interface PatternMatrixCell {
@@ -24,6 +25,7 @@ export const ComplexPatternSimulator: React.FC<ComplexPatternSimulatorProps> = (
   currentBPI = 680,
   currentTier = 5,
   soundEnabled = true,
+  isPaused = false,
 }) => {
   const [isPlaying, setIsPlaying] = useState(false);
   const [score, setScore] = useState(0);
@@ -35,6 +37,19 @@ export const ComplexPatternSimulator: React.FC<ComplexPatternSimulatorProps> = (
   const [feedback, setFeedback] = useState<'correct' | 'wrong' | null>(null);
   const [trialStartTime, setTrialStartTime] = useState<number>(0);
   const [isHowToOpen, setIsHowToOpen] = useState(false);
+  const pausedAtRef = React.useRef<number | null>(null);
+
+  useEffect(() => {
+    if (isPaused) {
+      if (isPlaying && pausedAtRef.current === null) {
+        pausedAtRef.current = Date.now();
+      }
+    } else if (pausedAtRef.current !== null) {
+      const pausedMs = Date.now() - pausedAtRef.current;
+      setTrialStartTime((prev) => prev + pausedMs);
+      pausedAtRef.current = null;
+    }
+  }, [isPaused, isPlaying]);
 
   // Procedural 3x3 multi-layered matrix generator
   const generatePatternTrial = () => {
@@ -97,6 +112,7 @@ export const ComplexPatternSimulator: React.FC<ComplexPatternSimulatorProps> = (
   };
 
   const handleSelectOption = (idx: number) => {
+    if (isPaused) return;
     const latency = Date.now() - trialStartTime;
     const isCorrect = idx === correctOptionIdx;
 

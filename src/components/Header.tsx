@@ -36,6 +36,7 @@ interface HeaderProps {
   activeProfileName?: string;
   onOpenMultiUserModal: () => void;
   onOpenChallenge?: () => void;
+  onLogoClick?: () => void;
   neuroCurrency?: number;
 }
 
@@ -56,6 +57,7 @@ export const Header: React.FC<HeaderProps> = ({
   activeProfileName = 'Player 1',
   onOpenMultiUserModal,
   onOpenChallenge,
+  onLogoClick,
   neuroCurrency,
 }) => {
   const { progress } = useAuth();
@@ -94,8 +96,18 @@ export const Header: React.FC<HeaderProps> = ({
   return (
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-[#E8E8F0] px-3 sm:px-6 py-2.5 w-full">
       <div className="w-full max-w-7xl mx-auto flex flex-row items-center justify-between gap-3">
-        {/* LEFT: Clean Brand Wordmark */}
-        <div className="flex items-center gap-2 shrink-0">
+        {/* LEFT: Clean Clickable Brand Wordmark -> Returns to Homepage */}
+        <button
+          type="button"
+          onClick={() => {
+            triggerHaptic('tap');
+            setIsFilterOpen(false);
+            onLogoClick?.();
+          }}
+          className="flex items-center gap-2 shrink-0 rounded-xl px-1.5 py-1 -ml-1.5 hover:bg-[#FAF9F5] active:scale-95 transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#635BFF]"
+          aria-label="Go to Cogfit Homepage"
+          title="Return to Homepage"
+        >
           <img
             src="/cogfit-logo-mark.png"
             alt="Cogfit"
@@ -104,7 +116,7 @@ export const Header: React.FC<HeaderProps> = ({
           <span className="text-base sm:text-lg font-extrabold tracking-tight text-[#1E1B4B] whitespace-nowrap shrink-0">
             Cogfit
           </span>
-        </div>
+        </button>
 
         {/* RIGHT: BPI, Filter (Age Bracket + Accessibility), Profile */}
         <div className="flex items-center gap-2 shrink-0">

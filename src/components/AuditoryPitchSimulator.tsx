@@ -8,6 +8,7 @@ interface AuditoryPitchSimulatorProps {
   currentBPI?: number;
   currentTier?: number;
   soundEnabled?: boolean;
+  isPaused?: boolean;
 }
 
 export const AuditoryPitchSimulator: React.FC<AuditoryPitchSimulatorProps> = ({
@@ -16,6 +17,7 @@ export const AuditoryPitchSimulator: React.FC<AuditoryPitchSimulatorProps> = ({
   currentBPI = 680,
   currentTier = 5,
   soundEnabled = true,
+  isPaused = false,
 }) => {
   const [isPlaying, setIsPlaying] = useState(false);
   const [score, setScore] = useState(0);
@@ -30,6 +32,45 @@ export const AuditoryPitchSimulator: React.FC<AuditoryPitchSimulatorProps> = ({
   const [isHowToOpen, setIsHowToOpen] = useState(false);
 
   const audioCtxRef = useRef<AudioContext | null>(null);
+  const timersRef = useRef<number[]>([]);
+  const pausedAtRef = useRef<number | null>(null);
+  const isPausedRef = useRef(isPaused);
+  isPausedRef.current = isPaused;
+  const pausedMidToneRef = useRef(false);
+
+  const clearAudioTimers = () => {
+    timersRef.current.forEach((id) => clearTimeout(id));
+    timersRef.current = [];
+  };
+
+  useEffect(() => {
+    return () => {
+      clearAudioTimers();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (isPaused) {
+      if (isPlaying && pausedAtRef.current === null) {
+        pausedAtRef.current = Date.now();
+      }
+      if (audioState !== 'waiting_choice' && audioState !== 'idle') {
+        clearAudioTimers();
+        pausedMidToneRef.current = true;
+      }
+      return;
+    }
+
+    if (pausedAtRef.current !== null) {
+      setToneStartTime((prev) => prev + (Date.now() - (pausedAtRef.current ?? Date.now())));
+      pausedAtRef.current = null;
+    }
+
+    if (pausedMidToneRef.current && isPlaying) {
+      pausedMidToneRef.current = false;
+      startNewTrial();
+    }
+  }, [isPaused, isPlaying, audioState]);
 
   const getAudioContext = () => {
     if (!audioCtxRef.current) {
@@ -69,16 +110,24 @@ export const AuditoryPitchSimulator: React.FC<AuditoryPitchSimulatorProps> = ({
       osc.start();
       osc.stop(ctx.currentTime + (durationMs / 1000));
 
-      setTimeout(() => {
-        if (onEnd) onEnd();
+      const endTimer = window.setTimeout(() => {
+        if (onEnd && !isPausedRef.current) onEnd();
       }, durationMs);
+      timersRef.current.push(endTimer);
     } catch (e) {
       console.warn('Audio tone synthesis error:', e);
-      if (onEnd) setTimeout(onEnd, durationMs);
+      if (onEnd) {
+        const fallbackTimer = window.setTimeout(() => {
+          if (!isPausedRef.current) onEnd();
+        }, durationMs);
+        timersRef.current.push(fallbackTimer);
+      }
     }
   };
 
   const startNewTrial = () => {
+    if (isPausedRef.current) return;
+    clearAudioTimers();
     setFeedback(null);
     // Base frequency in human vocal / musical range (300Hz - 600Hz)
     const base = Math.floor(320 + Math.random() * 240);
@@ -100,18 +149,20 @@ export const AuditoryPitchSimulator: React.FC<AuditoryPitchSimulatorProps> = ({
     setAudioState('playing_tone1');
     playTone(base, 450, () => {
       setAudioState('pause');
-      setTimeout(() => {
+      const gapTimer = window.setTimeout(() => {
+        if (isPausedRef.current) return;
         setAudioState('playing_tone2');
         playTone(target, 450, () => {
           setAudioState('waiting_choice');
           setToneStartTime(Date.now());
         });
       }, 300);
+      timersRef.current.push(gapTimer);
     });
   };
 
   const handleResponse = (choice: 'higher' | 'lower') => {
-    if (audioState !== 'waiting_choice') return;
+    if (isPausedRef.current || audioState !== 'waiting_choice') return;
 
     const latency = Date.now() - toneStartTime;
     const actualIsHigher = targetFreq > baseFreq;
@@ -131,9 +182,10 @@ export const AuditoryPitchSimulator: React.FC<AuditoryPitchSimulatorProps> = ({
     setTrialCount((prev) => prev + 1);
     onRecordTrial(isCorrect, latency);
 
-    setTimeout(() => {
-      startNewTrial();
+    const nextTimer = window.setTimeout(() => {
+      if (!isPausedRef.current) startNewTrial();
     }, 900);
+    timersRef.current.push(nextTimer);
   };
 
   const handleStartGame = () => {

@@ -15,6 +15,7 @@ interface TaskSwitcherProps {
   currentBPI: number;
   currentTier: number;
   soundEnabled: boolean;
+  isPaused?: boolean;
 }
 
 export const TaskSwitcherSimulator: React.FC<TaskSwitcherProps> = ({
@@ -24,6 +25,7 @@ export const TaskSwitcherSimulator: React.FC<TaskSwitcherProps> = ({
   currentBPI,
   currentTier,
   soundEnabled,
+  isPaused = false,
 }) => {
   const { user, progress } = useAuth();
   const profile = AGE_BRACKETS[activeAgeBracket];
@@ -47,7 +49,12 @@ export const TaskSwitcherSimulator: React.FC<TaskSwitcherProps> = ({
   const [activeRule, setActiveRule] = useState<'PARITY' | 'MAGNITUDE' | 'ANIMAL' | 'SOUND' | 'SHAPE' | 'COLOR'>('PARITY');
   const [stimulus, setStimulus] = useState<any>(null);
   const startTimeRef = useRef(performance.now());
+  const pausedAtRef = useRef<number | null>(null);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const advanceTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const isPausedRef = useRef(isPaused);
+  isPausedRef.current = isPaused;
+  const pendingAdvanceRef = useRef<boolean | null>(null);
 
   // Dynamic Time Limit per Level: increases difficulty on next level!
   const getLevelTimeLimit = (lvl: number) => {
@@ -129,9 +136,35 @@ export const TaskSwitcherSimulator: React.FC<TaskSwitcherProps> = ({
     triggerHaptic('tap');
   };
 
+  // Adjust latency clock and pending advance on pause/resume
+  useEffect(() => {
+    if (isPaused) {
+      if (isPlaying && pausedAtRef.current === null) {
+        pausedAtRef.current = performance.now();
+      }
+      return;
+    }
+    if (pausedAtRef.current !== null) {
+      startTimeRef.current += performance.now() - pausedAtRef.current;
+      pausedAtRef.current = null;
+    }
+    if (pendingAdvanceRef.current !== null) {
+      const lastOk = pendingAdvanceRef.current;
+      pendingAdvanceRef.current = null;
+      advanceQuestion(lastOk);
+    }
+  }, [isPaused, isPlaying]);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+      if (advanceTimeoutRef.current) clearTimeout(advanceTimeoutRef.current);
+    };
+  }, []);
+
   // Live Timer Countdown Hook
   useEffect(() => {
-    if (!isPlaying || showLevelScoreModal) return;
+    if (!isPlaying || showLevelScoreModal || isPaused) return;
 
     timerRef.current = setInterval(() => {
       setTimeLeft((prev) => {
@@ -147,7 +180,7 @@ export const TaskSwitcherSimulator: React.FC<TaskSwitcherProps> = ({
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
     };
-  }, [isPlaying, currentQuestion, showLevelScoreModal]);
+  }, [isPlaying, currentQuestion, showLevelScoreModal, isPaused]);
 
   // Handle Timeout when user doesn't respond in time
   const handleTimeout = () => {
@@ -161,13 +194,18 @@ export const TaskSwitcherSimulator: React.FC<TaskSwitcherProps> = ({
     onRecordTrial(false, latencyMs);
     setLatencies((prev) => [...prev, latencyMs]);
 
-    setTimeout(() => {
+    if (advanceTimeoutRef.current) clearTimeout(advanceTimeoutRef.current);
+    advanceTimeoutRef.current = setTimeout(() => {
+      if (isPausedRef.current) {
+        pendingAdvanceRef.current = false;
+        return;
+      }
       advanceQuestion(false);
     }, 800);
   };
 
   const handleResponse = (userOption: boolean) => {
-    if (!isPlaying || !stimulus || showLevelScoreModal) return;
+    if (!isPlaying || isPausedRef.current || !stimulus || showLevelScoreModal) return;
 
     if (timerRef.current) clearInterval(timerRef.current);
     const latencyMs = Math.round(performance.now() - startTimeRef.current);
@@ -231,7 +269,12 @@ export const TaskSwitcherSimulator: React.FC<TaskSwitcherProps> = ({
       ).catch(() => {});
     }
 
-    setTimeout(() => {
+    if (advanceTimeoutRef.current) clearTimeout(advanceTimeoutRef.current);
+    advanceTimeoutRef.current = setTimeout(() => {
+      if (isPausedRef.current) {
+        pendingAdvanceRef.current = correct;
+        return;
+      }
       advanceQuestion(correct);
     }, 400);
   };

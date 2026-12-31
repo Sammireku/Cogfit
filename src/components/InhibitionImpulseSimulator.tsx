@@ -8,6 +8,7 @@ interface InhibitionImpulseSimulatorProps {
   currentBPI?: number;
   currentTier?: number;
   soundEnabled?: boolean;
+  isPaused?: boolean;
 }
 
 type StimulusType = 'go' | 'no_go';
@@ -18,6 +19,7 @@ export const InhibitionImpulseSimulator: React.FC<InhibitionImpulseSimulatorProp
   currentBPI = 680,
   currentTier = 5,
   soundEnabled = true,
+  isPaused = false,
 }) => {
   const [isPlaying, setIsPlaying] = useState(false);
   const [score, setScore] = useState(0);
@@ -31,9 +33,31 @@ export const InhibitionImpulseSimulator: React.FC<InhibitionImpulseSimulatorProp
   const [isHowToOpen, setIsHowToOpen] = useState(false);
 
   const timeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const expireTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const nextSpawnTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const trialActiveRef = useRef<boolean>(false);
+  const isPausedRef = useRef<boolean>(isPaused);
+  isPausedRef.current = isPaused;
+  const wasPausedWhilePlayingRef = useRef<boolean>(false);
+
+  const clearAllTimers = () => {
+    if (timeoutRef.current) {
+      clearTimeout(timeoutRef.current);
+      timeoutRef.current = null;
+    }
+    if (expireTimeoutRef.current) {
+      clearTimeout(expireTimeoutRef.current);
+      expireTimeoutRef.current = null;
+    }
+    if (nextSpawnTimeoutRef.current) {
+      clearTimeout(nextSpawnTimeoutRef.current);
+      nextSpawnTimeoutRef.current = null;
+    }
+  };
 
   const spawnNextStimulus = () => {
+    if (isPausedRef.current) return;
+    clearAllTimers();
     trialActiveRef.current = false;
     setCurrentStimulus(null);
     setFeedback(null);
@@ -42,6 +66,7 @@ export const InhibitionImpulseSimulator: React.FC<InhibitionImpulseSimulatorProp
     const jitter = Math.floor(500 + Math.random() * 650);
 
     timeoutRef.current = setTimeout(() => {
+      if (isPausedRef.current) return;
       // Go frequency is 75% to build prepotent motor habituation; No-Go is 25%
       const isGo = Math.random() > 0.28;
       const type: StimulusType = isGo ? 'go' : 'no_go';
@@ -61,8 +86,8 @@ export const InhibitionImpulseSimulator: React.FC<InhibitionImpulseSimulatorProp
       if (difficultyLevel === 'difficult') durationMs = 600;
       else if (difficultyLevel === 'easy') durationMs = 1100;
 
-      timeoutRef.current = setTimeout(() => {
-        if (trialActiveRef.current) {
+      expireTimeoutRef.current = setTimeout(() => {
+        if (trialActiveRef.current && !isPausedRef.current) {
           trialActiveRef.current = false;
           // If was a GO stimulus and user did not press -> Omission error
           if (type === 'go') {
@@ -80,17 +105,17 @@ export const InhibitionImpulseSimulator: React.FC<InhibitionImpulseSimulatorProp
             onRecordTrial(true, 300);
           }
           setTrialIndex((prev) => prev + 1);
-          setTimeout(spawnNextStimulus, 500);
+          nextSpawnTimeoutRef.current = setTimeout(spawnNextStimulus, 500);
         }
       }, durationMs);
     }, jitter);
   };
 
   const handleUserAction = () => {
-    if (!trialActiveRef.current || !currentStimulus) return;
+    if (isPausedRef.current || !trialActiveRef.current || !currentStimulus) return;
     trialActiveRef.current = false;
 
-    if (timeoutRef.current) clearTimeout(timeoutRef.current);
+    clearAllTimers();
 
     const latency = Date.now() - stimulusTimestamp;
 
@@ -112,25 +137,42 @@ export const InhibitionImpulseSimulator: React.FC<InhibitionImpulseSimulatorProp
     }
 
     setTrialIndex((prev) => prev + 1);
-    setTimeout(spawnNextStimulus, 600);
+    nextSpawnTimeoutRef.current = setTimeout(spawnNextStimulus, 600);
   };
+
+  // Pause & resume loop cleanly
+  useEffect(() => {
+    if (!isPlaying) {
+      wasPausedWhilePlayingRef.current = false;
+      return;
+    }
+    if (isPaused) {
+      wasPausedWhilePlayingRef.current = true;
+      trialActiveRef.current = false;
+      clearAllTimers();
+      setCurrentStimulus(null);
+    } else if (wasPausedWhilePlayingRef.current) {
+      wasPausedWhilePlayingRef.current = false;
+      spawnNextStimulus();
+    }
+  }, [isPaused, isPlaying]);
 
   // Keyboard Spacebar listener
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.code === 'Space' && isPlaying) {
+      if (e.code === 'Space' && isPlaying && !isPaused) {
         e.preventDefault();
         handleUserAction();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isPlaying, currentStimulus]);
+  }, [isPlaying, isPaused, currentStimulus]);
 
   // Cleanup timers on unmount
   useEffect(() => {
     return () => {
-      if (timeoutRef.current) clearTimeout(timeoutRef.current);
+      clearAllTimers();
     };
   }, []);
 

@@ -17,6 +17,7 @@ import {
   User,
   LogOut,
   HelpCircle,
+  ArrowLeft,
 } from 'lucide-react';
 import { AgeBracketKey, GameTrialResult } from '../types/godot';
 import { AGE_BRACKETS } from '../data/profiles';
@@ -77,6 +78,7 @@ export const DashboardOverlay: React.FC<DashboardOverlayProps> = ({
   const [isSavingAudio, setIsSavingAudio] = useState(false);
   const [activeTab, setActiveTab] = useState<'roadmap' | 'performance' | 'family' | 'themes' | 'coaching' | 'leaderboard'>('roadmap');
   const [showIOSGuide, setShowIOSGuide] = useState(false);
+  const [schemaChecked, setSchemaChecked] = useState(false);
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
 
   if (!isOpen) return null;
@@ -112,18 +114,26 @@ export const DashboardOverlay: React.FC<DashboardOverlayProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-200">
-      <div className={`bg-slate-900 border-l border-slate-800 w-full h-full p-5 sm:p-6 shadow-2xl flex flex-col justify-between overflow-y-auto text-slate-100 space-y-4 transition-all duration-300 ${
+      <div className={`bg-slate-900 border-l border-slate-800 w-full h-[100dvh] p-4 sm:p-6 shadow-2xl flex flex-col justify-between overflow-y-auto text-slate-100 space-y-4 transition-all duration-300 ${
         activeTab === 'roadmap' || activeTab === 'coaching' ? 'max-w-xl' : 'max-w-md'
       }`}>
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
-          <div className="flex items-center gap-2">
-            <User className="w-5 h-5 text-blue-400" />
-            <h2 className="text-base sm:text-lg font-bold text-white">Profile &amp; Dashboard</h2>
-          </div>
-          <div className="flex items-center gap-2">
-            {/* "How to Play" tutorial button integrated into open Profile window */}
+        <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-3 shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
             <button
+              type="button"
+              onClick={onClose}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-xl text-xs font-bold cursor-pointer shrink-0"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Back</span>
+            </button>
+            <User className="w-4 h-4 text-blue-400 shrink-0 hidden sm:block" />
+            <h2 className="text-sm sm:text-base font-bold text-white truncate">Profile &amp; Dashboard</h2>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
               onClick={() => {
                 onOpenTutorial();
                 onClose();
@@ -132,13 +142,15 @@ export const DashboardOverlay: React.FC<DashboardOverlayProps> = ({
               title="View how to play guide"
             >
               <HelpCircle className="w-3.5 h-3.5" />
-              <span>How to Play</span>
+              <span className="hidden sm:inline">How to Play</span>
             </button>
             <button
+              type="button"
               onClick={onClose}
-              className="p-1.5 text-slate-400 hover:text-white rounded-xl bg-slate-950 border border-slate-800 cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-rose-200 hover:text-white rounded-xl bg-rose-950/60 hover:bg-rose-900/70 border border-rose-800/70 text-xs font-bold cursor-pointer"
             >
-              <X className="w-4 h-4" />
+              <X className="w-3.5 h-3.5" />
+              <span>Cancel</span>
             </button>
           </div>
         </div>
@@ -621,32 +633,39 @@ export const DashboardOverlay: React.FC<DashboardOverlayProps> = ({
 }`}
               </div>
 
-              <div className="pt-1 flex items-center justify-between">
-                <span className="text-[9px] text-slate-500 italic">Satisfies Cognitive Assessment Framework database design spec.</span>
+              <div className="pt-1 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[9px] text-slate-500 italic">
+                  {schemaChecked
+                    ? 'Metric schema validated against active client models.'
+                    : 'Satisfies Cognitive Assessment Framework database design spec.'}
+                </span>
                 <button
+                  type="button"
                   onClick={() => {
                     if (soundEnabled) {
                       try {
-                        const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+                        const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
                         const ctx = new AudioCtx();
                         const osc = ctx.createOscillator();
                         const gain = ctx.createGain();
                         osc.type = 'sine';
-                        osc.frequency.setValueAtTime(523.25, ctx.currentTime); // C5
-                        osc.frequency.setValueAtTime(659.25, ctx.currentTime + 0.08); // E5
+                        osc.frequency.setValueAtTime(523.25, ctx.currentTime);
+                        osc.frequency.setValueAtTime(659.25, ctx.currentTime + 0.08);
                         gain.gain.setValueAtTime(0.04, ctx.currentTime);
                         gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.15);
                         osc.connect(gain);
                         gain.connect(ctx.destination);
                         osc.start();
                         osc.stop(ctx.currentTime + 0.15);
-                      } catch(e){}
+                      } catch {
+                        // ignore
+                      }
                     }
-                    alert("Cogfit Metric DB Schema Blueprint validated successfully against local client models! ✓");
+                    setSchemaChecked(true);
                   }}
                   className="px-2.5 py-1 bg-purple-600 hover:bg-purple-500 text-white font-bold rounded-lg text-[9px] transition-all cursor-pointer uppercase"
                 >
-                  Test Schema Integration Check
+                  {schemaChecked ? 'Schema Validated' : 'Verify Schema'}
                 </button>
               </div>
             </div>

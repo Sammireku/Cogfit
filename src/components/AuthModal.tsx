@@ -1,6 +1,7 @@
 import React from 'react';
 import { useAuth } from '../context/AuthContext';
-import { Brain, Sparkles, UserCheck, Lock } from 'lucide-react';
+import { Brain, UserCheck, Lock } from 'lucide-react';
+import { ResponsiveModalShell } from './ResponsiveModalShell';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -13,33 +14,33 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-md p-4 animate-in fade-in duration-200">
-      <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-md w-full p-6 md:p-8 shadow-2xl space-y-6 text-slate-100 relative">
-        <button
-          onClick={onClose}
-          className="absolute top-4 right-4 text-slate-400 hover:text-white p-2 rounded-full text-xs font-mono"
-        >
-          ✕
-        </button>
-
-        <div className="text-center space-y-2">
-          <div className="w-14 h-14 rounded-2xl bg-blue-600/20 text-blue-400 flex items-center justify-center mx-auto border border-blue-500/30">
-            <Brain className="w-7 h-7" />
-          </div>
-          <h2 className="text-2xl font-bold text-white">Sync Your Progress</h2>
-          <p className="text-xs text-slate-400">
-            Sign in to track your Brain Performance Index (BPI), save trial stats to Firestore, and unlock custom cognitive profiles.
-          </p>
+    <ResponsiveModalShell
+      isOpen={isOpen}
+      onClose={onClose}
+      variant="dark"
+      maxWidthClass="max-w-md"
+      title="Sync Your Progress"
+      subtitle="Cloud backup & multi-device profile sync"
+      icon={
+        <div className="w-9 h-9 rounded-xl bg-blue-600/20 text-blue-400 flex items-center justify-center border border-blue-500/30">
+          <Brain className="w-5 h-5" />
         </div>
+      }
+    >
+      <div className="space-y-5">
+        <p className="text-xs sm:text-sm text-slate-300 text-center leading-relaxed">
+          Sign in to track your Brain Performance Index (BPI), save roadmap progress, and unlock custom cognitive profiles.
+        </p>
 
-        <div className="space-y-3 pt-2">
+        <div className="space-y-3">
           <button
+            type="button"
             onClick={async () => {
               await loginWithGoogle();
               onClose();
             }}
             disabled={loading}
-            className="w-full py-3.5 px-4 bg-white hover:bg-slate-100 text-slate-900 font-bold rounded-xl transition-all flex items-center justify-center gap-3 text-sm shadow-md"
+            className="w-full py-3.5 px-4 bg-white hover:bg-slate-100 text-slate-900 font-bold rounded-xl transition-all flex items-center justify-center gap-3 text-sm shadow-md cursor-pointer"
           >
             <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24">
               <path
@@ -63,23 +64,24 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
           </button>
 
           <button
+            type="button"
             onClick={async () => {
               await loginAsGuest();
               onClose();
             }}
             disabled={loading}
-            className="w-full py-3 px-4 bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold rounded-xl transition-all flex items-center justify-center gap-2 text-xs"
+            className="w-full py-3 px-4 bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold rounded-xl transition-all flex items-center justify-center gap-2 text-xs cursor-pointer"
           >
             <UserCheck className="w-4 h-4 text-emerald-400" />
             <span>Continue as Guest</span>
           </button>
         </div>
 
-        <div className="flex items-center gap-2 text-[11px] text-slate-500 justify-center font-mono">
+        <div className="flex items-center gap-2 text-[11px] text-slate-400 justify-center font-mono">
           <Lock className="w-3 h-3" />
           <span>Encrypted Firestore Sync · Private &amp; Secure</span>
         </div>
       </div>
-    </div>
+    </ResponsiveModalShell>
   );
 };

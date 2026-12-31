@@ -20,6 +20,7 @@ import {
 import { UserProfileAccount } from '../types/multiuser';
 import { GameTrialResult } from '../types/godot';
 import { triggerHaptic } from '../utils/haptics';
+import { ResponsiveModalShell } from './ResponsiveModalShell';
 
 export interface BadgeCollectionSystemProps {
   profile: UserProfileAccount;
@@ -438,48 +439,23 @@ export const BadgeCollectionSystem: React.FC<BadgeCollectionSystemProps> = ({
       {/* Badge Detail Modal */}
       <AnimatePresence>
         {selectedBadge && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
-            <motion.div
-              initial={{ scale: 0.9, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.9, opacity: 0 }}
-              className="bg-slate-900 border border-slate-800 rounded-3xl max-w-md w-full p-6 text-white shadow-2xl relative space-y-4"
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-14 h-14 rounded-2xl bg-amber-500/20 border border-amber-400/40 flex items-center justify-center text-3xl shadow-inner">
-                  {selectedBadge.icon}
-                </div>
-                <div>
-                  <h3 className="text-lg font-bold text-white">{selectedBadge.title}</h3>
-                  <span className="text-xs font-mono text-cyan-400 font-bold">{selectedBadge.subtitle}</span>
-                  <span className="text-[11px] text-slate-400 block font-mono">{selectedBadge.domain}</span>
-                </div>
+          <ResponsiveModalShell
+            isOpen={Boolean(selectedBadge)}
+            onClose={() => setSelectedBadge(null)}
+            onBack={() => setSelectedBadge(null)}
+            onCancel={() => setSelectedBadge(null)}
+            variant="dark"
+            maxWidthClass="max-w-md"
+            icon={
+              <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-400/40 flex items-center justify-center text-xl shadow-inner">
+                {selectedBadge.icon}
               </div>
-
-              <div className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 space-y-2">
-                <span className="text-[10px] font-mono text-slate-500 uppercase tracking-wider block">
-                  Milestone Criteria
-                </span>
-                <p className="text-xs text-slate-300 leading-relaxed">{selectedBadge.requirement}</p>
-                <div className="flex items-center justify-between text-xs font-mono pt-1 text-slate-400">
-                  <span>Current Metric:</span>
-                  <span className="font-bold text-cyan-300">
-                    {selectedBadge.currentValue} / {selectedBadge.targetValue} {selectedBadge.unit}
-                  </span>
-                </div>
-              </div>
-
-              {/* Reward Dossier */}
-              <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-1.5">
-                <div className="flex items-center gap-2 text-amber-300 font-bold text-xs font-mono">
-                  <Gift className="w-4 h-4 text-amber-400" />
-                  <span>Digital Reward Bounty</span>
-                </div>
-                <h4 className="text-sm font-black text-white">{selectedBadge.reward.name}</h4>
-                <p className="text-xs text-slate-300">{selectedBadge.reward.desc}</p>
-              </div>
-
-              <div className="flex items-center gap-2 pt-2">
+            }
+            title={selectedBadge.title}
+            subtitle={`${selectedBadge.subtitle} • ${selectedBadge.domain}`}
+            bodyClassName="px-4 py-4 sm:px-6 sm:py-5 space-y-4"
+            footer={
+              <div className="flex items-center gap-2">
                 {selectedBadge.currentValue >= selectedBadge.targetValue &&
                 !claimedBadges.has(selectedBadge.id) ? (
                   <button
@@ -487,7 +463,7 @@ export const BadgeCollectionSystem: React.FC<BadgeCollectionSystemProps> = ({
                       handleClaimReward(selectedBadge);
                       setSelectedBadge(null);
                     }}
-                    className="flex-1 py-3 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 font-black text-xs uppercase tracking-wider shadow-lg active:scale-95 cursor-pointer"
+                    className="flex-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 font-black text-xs uppercase tracking-wider shadow-lg active:scale-95 cursor-pointer"
                   >
                     Claim Digital Reward
                   </button>
@@ -495,13 +471,36 @@ export const BadgeCollectionSystem: React.FC<BadgeCollectionSystemProps> = ({
 
                 <button
                   onClick={() => setSelectedBadge(null)}
-                  className="flex-1 py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs font-mono cursor-pointer transition-colors"
+                  className="flex-1 py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs font-mono cursor-pointer transition-colors"
                 >
-                  Close
+                  Done
                 </button>
               </div>
-            </motion.div>
-          </div>
+            }
+          >
+            <div className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 space-y-2">
+              <span className="text-[10px] font-mono text-slate-500 uppercase tracking-wider block">
+                Milestone Criteria
+              </span>
+              <p className="text-xs text-slate-300 leading-relaxed">{selectedBadge.requirement}</p>
+              <div className="flex items-center justify-between text-xs font-mono pt-1 text-slate-400">
+                <span>Current Metric:</span>
+                <span className="font-bold text-cyan-300">
+                  {selectedBadge.currentValue} / {selectedBadge.targetValue} {selectedBadge.unit}
+                </span>
+              </div>
+            </div>
+
+            {/* Reward Dossier */}
+            <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-1.5">
+              <div className="flex items-center gap-2 text-amber-300 font-bold text-xs font-mono">
+                <Gift className="w-4 h-4 text-amber-400" />
+                <span>Digital Reward Bounty</span>
+              </div>
+              <h4 className="text-sm font-black text-white">{selectedBadge.reward.name}</h4>
+              <p className="text-xs text-slate-300">{selectedBadge.reward.desc}</p>
+            </div>
+          </ResponsiveModalShell>
         )}
       </AnimatePresence>
     </div>

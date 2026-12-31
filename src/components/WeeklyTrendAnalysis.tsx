@@ -19,7 +19,6 @@ import {
   Clock,
   CheckCircle2,
   Brain,
-  X,
   Play,
   Activity,
   Layers,
@@ -28,6 +27,7 @@ import {
 import { GameTrialResult } from '../types/godot';
 import { UserProfileAccount } from '../types/multiuser';
 import { triggerHaptic } from '../utils/haptics';
+import { ResponsiveModalShell } from './ResponsiveModalShell';
 
 export interface WeeklyTrendAnalysisProps {
   currentBpi?: number;
@@ -532,128 +532,113 @@ export const WeeklyTrendAnalysis: React.FC<WeeklyTrendAnalysisProps> = ({
       {/* Day Performance Summary Overlay Modal */}
       <AnimatePresence>
         {selectedDaySummary && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md">
-            <motion.div
-              initial={{ scale: 0.92, opacity: 0, y: 16 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.92, opacity: 0, y: 16 }}
-              className="bg-slate-900 border border-slate-800 rounded-3xl max-w-lg w-full p-6 text-white shadow-2xl relative space-y-5"
-            >
-              {/* Header */}
-              <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-                <div className="flex items-center gap-3">
-                  <div className="p-2.5 rounded-2xl bg-cyan-500/20 text-cyan-400 border border-cyan-500/30">
-                    <Activity className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <h3 className="text-base font-bold text-white flex items-center gap-2">
-                      Cognitive Performance Dossier
-                    </h3>
-                    <span className="text-xs font-mono text-cyan-400 font-bold">
-                      {selectedDaySummary.day} • {selectedDaySummary.fullDate}
-                    </span>
-                  </div>
-                </div>
-
+          <ResponsiveModalShell
+            isOpen={Boolean(selectedDaySummary)}
+            onClose={() => setSelectedDaySummary(null)}
+            onBack={() => setSelectedDaySummary(null)}
+            onCancel={() => setSelectedDaySummary(null)}
+            variant="dark"
+            maxWidthClass="max-w-lg"
+            icon={
+              <div className="p-2 rounded-xl bg-cyan-500/20 text-cyan-400 border border-cyan-500/30">
+                <Activity className="w-4 h-4" />
+              </div>
+            }
+            title="Cognitive Performance Dossier"
+            subtitle={`${selectedDaySummary.day} • ${selectedDaySummary.fullDate}`}
+            bodyClassName="px-4 py-4 sm:px-6 sm:py-5 space-y-4"
+            footer={
+              <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2.5">
                 <button
                   onClick={() => setSelectedDaySummary(null)}
-                  className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+                  className="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs font-mono cursor-pointer transition-colors"
                 >
-                  <X className="w-5 h-5" />
+                  Done
                 </button>
-              </div>
-
-              {/* Day Score Dashboard */}
-              <div className="grid grid-cols-3 gap-2.5">
-                <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800">
-                  <span className="text-[10px] font-mono text-slate-400 uppercase tracking-wider block">
-                    Composite BPI
-                  </span>
-                  <span className="text-xl font-black font-mono text-cyan-400">
-                    {selectedDaySummary.bpi}
-                  </span>
-                </div>
-
-                <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800">
-                  <span className="text-[10px] font-mono text-slate-400 uppercase tracking-wider block">
-                    Mean Latency
-                  </span>
-                  <span className="text-xl font-black font-mono text-purple-400">
-                    {selectedDaySummary.avgLatencyMs}ms
-                  </span>
-                </div>
-
-                <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800">
-                  <span className="text-[10px] font-mono text-slate-400 uppercase tracking-wider block">
-                    Accuracy
-                  </span>
-                  <span className="text-xl font-black font-mono text-emerald-400">
-                    {selectedDaySummary.accuracyPct}%
-                  </span>
-                </div>
-              </div>
-
-              {/* Games Played on that Date */}
-              <div className="space-y-2">
-                <span className="text-[11px] font-mono text-slate-400 uppercase tracking-wider font-bold block">
-                  Games Played & Domain Accuracy ({selectedDaySummary.gamesBreakdown.length} modules)
-                </span>
-
-                <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
-                  {selectedDaySummary.gamesBreakdown.map((game) => (
-                    <div
-                      key={game.gameId}
-                      className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800/90 flex items-center justify-between gap-3 hover:border-slate-700 transition-all"
-                    >
-                      <div className="flex items-center gap-3">
-                        <span className="text-2xl p-2 rounded-xl bg-slate-900 border border-slate-800">
-                          {game.icon}
-                        </span>
-                        <div>
-                          <h4 className="text-xs font-bold text-white">{game.gameName}</h4>
-                          <span className="text-[10px] font-mono text-slate-400 block">
-                            {game.domain}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="text-right font-mono">
-                        <div className="flex items-center justify-end gap-2 text-xs">
-                          <span className="text-emerald-400 font-bold">{game.accuracyPct}% Acc</span>
-                          <span className="text-slate-400">• {game.avgLatencyMs}ms</span>
-                        </div>
-                        <span className="text-[10px] text-amber-300 font-bold block">
-                          +{game.gemsEarned} Gems • {game.score} pts
-                        </span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Action Buttons */}
-              <div className="flex items-center gap-3 pt-2">
                 <button
                   onClick={() => {
+                    const topGameId = selectedDaySummary.gamesBreakdown[0].gameId;
                     setSelectedDaySummary(null);
                     if (onLaunchGame) {
-                      onLaunchGame(selectedDaySummary.gamesBreakdown[0].gameId);
+                      onLaunchGame(topGameId);
                     }
                   }}
-                  className="flex-1 py-3 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-black text-xs uppercase tracking-wider rounded-2xl shadow-lg shadow-cyan-500/20 flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-95"
+                  className="flex-1 py-2.5 px-4 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-black text-xs uppercase tracking-wider rounded-xl shadow-lg shadow-cyan-500/20 flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-95"
                 >
                   <Play className="w-4 h-4 fill-white" />
                   <span>Launch Recommended Target Drill</span>
                 </button>
-                <button
-                  onClick={() => setSelectedDaySummary(null)}
-                  className="px-5 py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs font-mono cursor-pointer transition-colors"
-                >
-                  Close
-                </button>
               </div>
-            </motion.div>
-          </div>
+            }
+          >
+            {/* Day Score Dashboard */}
+            <div className="grid grid-cols-3 gap-2.5">
+              <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800">
+                <span className="text-[10px] font-mono text-slate-400 uppercase tracking-wider block">
+                  Composite BPI
+                </span>
+                <span className="text-lg sm:text-xl font-black font-mono text-cyan-400">
+                  {selectedDaySummary.bpi}
+                </span>
+              </div>
+
+              <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800">
+                <span className="text-[10px] font-mono text-slate-400 uppercase tracking-wider block">
+                  Mean Latency
+                </span>
+                <span className="text-lg sm:text-xl font-black font-mono text-purple-400">
+                  {selectedDaySummary.avgLatencyMs}ms
+                </span>
+              </div>
+
+              <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800">
+                <span className="text-[10px] font-mono text-slate-400 uppercase tracking-wider block">
+                  Accuracy
+                </span>
+                <span className="text-lg sm:text-xl font-black font-mono text-emerald-400">
+                  {selectedDaySummary.accuracyPct}%
+                </span>
+              </div>
+            </div>
+
+            {/* Games Played on that Date */}
+            <div className="space-y-2">
+              <span className="text-[11px] font-mono text-slate-400 uppercase tracking-wider font-bold block">
+                Games Played & Domain Accuracy ({selectedDaySummary.gamesBreakdown.length} modules)
+              </span>
+
+              <div className="space-y-2">
+                {selectedDaySummary.gamesBreakdown.map((game) => (
+                  <div
+                    key={game.gameId}
+                    className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800/90 flex items-center justify-between gap-3 hover:border-slate-700 transition-all"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="text-xl sm:text-2xl p-2 rounded-xl bg-slate-900 border border-slate-800 shrink-0">
+                        {game.icon}
+                      </span>
+                      <div className="min-w-0">
+                        <h4 className="text-xs font-bold text-white truncate">{game.gameName}</h4>
+                        <span className="text-[10px] font-mono text-slate-400 block truncate">
+                          {game.domain}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="text-right font-mono shrink-0">
+                      <div className="flex items-center justify-end gap-2 text-xs">
+                        <span className="text-emerald-400 font-bold">{game.accuracyPct}% Acc</span>
+                        <span className="text-slate-400">• {game.avgLatencyMs}ms</span>
+                      </div>
+                      <span className="text-[10px] text-amber-300 font-bold block">
+                        +{game.gemsEarned} Gems • {game.score} pts
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </ResponsiveModalShell>
         )}
       </AnimatePresence>
     </div>

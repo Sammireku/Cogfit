@@ -14,6 +14,7 @@ interface DualNBackSimulatorProps {
   currentBPI: number;
   currentTier: number;
   soundEnabled: boolean;
+  isPaused?: boolean;
 }
 
 const SYMBOL_LIST = ['α', 'β', 'γ', 'δ', 'ε', 'ζ', 'η', 'θ'];
@@ -25,6 +26,7 @@ export const DualNBackSimulator: React.FC<DualNBackSimulatorProps> = ({
   currentBPI,
   currentTier,
   soundEnabled,
+  isPaused = false,
 }) => {
   const profile = AGE_BRACKETS[activeAgeBracket];
 
@@ -45,6 +47,13 @@ export const DualNBackSimulator: React.FC<DualNBackSimulatorProps> = ({
 
   const stepTimerRef = useRef<number | null>(null);
   const startTimeRef = useRef<number>(0);
+  const pausedAtRef = useRef<number | null>(null);
+  const historyRef = useRef(history);
+  historyRef.current = history;
+  const posMatchRef = useRef(posMatchPressed);
+  posMatchRef.current = posMatchPressed;
+  const symbolMatchRef = useRef(symbolMatchPressed);
+  symbolMatchRef.current = symbolMatchPressed;
 
   const speedIntervalSec = Math.max(1.0, profile.stroopTimeLimit * 0.8 - (currentTier - 1) * 0.1);
 
@@ -61,6 +70,38 @@ export const DualNBackSimulator: React.FC<DualNBackSimulatorProps> = ({
       if (stepTimerRef.current) clearInterval(stepTimerRef.current);
     };
   }, []);
+
+  // Adjust reaction clock on pause/resume
+  useEffect(() => {
+    if (isPaused) {
+      if (isPlaying && pausedAtRef.current === null) {
+        pausedAtRef.current = performance.now();
+      }
+    } else if (pausedAtRef.current !== null) {
+      startTimeRef.current += performance.now() - pausedAtRef.current;
+      pausedAtRef.current = null;
+    }
+  }, [isPaused, isPlaying]);
+
+  // Step auto-advance timer respecting isPaused
+  useEffect(() => {
+    if (stepTimerRef.current) {
+      clearInterval(stepTimerRef.current);
+      stepTimerRef.current = null;
+    }
+    if (!isPlaying || isPaused || currentStepIndex < 0) return;
+
+    stepTimerRef.current = window.setInterval(() => {
+      evaluateStepResponse(historyRef.current);
+    }, speedIntervalSec * 1000);
+
+    return () => {
+      if (stepTimerRef.current) {
+        clearInterval(stepTimerRef.current);
+        stepTimerRef.current = null;
+      }
+    };
+  }, [isPlaying, isPaused, currentStepIndex, speedIntervalSec]);
 
   const startNewGame = () => {
     setHistory([]);
@@ -91,11 +132,6 @@ export const DualNBackSimulator: React.FC<DualNBackSimulatorProps> = ({
     startTimeRef.current = performance.now();
 
     playToneForSymbol(nextSymbol);
-
-    if (stepTimerRef.current) clearInterval(stepTimerRef.current);
-    stepTimerRef.current = window.setInterval(() => {
-      evaluateStepResponse(updatedHistory);
-    }, speedIntervalSec * 1000);
   };
 
   const playToneForSymbol = (symbol: string) => {
@@ -144,8 +180,8 @@ export const DualNBackSimulator: React.FC<DualNBackSimulatorProps> = ({
     const isActualPosMatch = currentItem.pos === nBackItem.pos;
     const isActualSymbolMatch = currentItem.symbol === nBackItem.symbol;
 
-    const isPosCorrect = posMatchPressed === isActualPosMatch;
-    const isSymbolCorrect = symbolMatchPressed === isActualSymbolMatch;
+    const isPosCorrect = posMatchRef.current === isActualPosMatch;
+    const isSymbolCorrect = symbolMatchRef.current === isActualSymbolMatch;
 
     const isCorrect = isPosCorrect && isSymbolCorrect;
     const latencyMs = Math.round(performance.now() - startTimeRef.current);
@@ -180,12 +216,12 @@ export const DualNBackSimulator: React.FC<DualNBackSimulatorProps> = ({
   };
 
   const handlePositionMatchClick = () => {
-    if (currentStepIndex < nValue) return;
+    if (isPaused || currentStepIndex < nValue) return;
     setPosMatchPressed(true);
   };
 
   const handleSymbolMatchClick = () => {
-    if (currentStepIndex < nValue) return;
+    if (isPaused || currentStepIndex < nValue) return;
     setSymbolMatchPressed(true);
   };
 

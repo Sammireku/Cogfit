@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { recordGameTrialToFirestore } from '../services/userService';
 import confetti from 'canvas-confetti';
 import { Compass, Flame, Award, HelpCircle, CheckCircle, XCircle } from 'lucide-react';
+import { ResponsiveModalShell } from './ResponsiveModalShell';
 
 interface SpatialOrientationProps {
   activeAgeBracket: AgeBracketKey;
@@ -13,6 +14,7 @@ interface SpatialOrientationProps {
   currentBPI: number;
   currentTier: number;
   soundEnabled: boolean;
+  isPaused?: boolean;
 }
 
 // 3D/2D rotation mock models representing orientation vectors
@@ -29,6 +31,7 @@ export const SpatialOrientationSimulator: React.FC<SpatialOrientationProps> = ({
   currentBPI,
   currentTier,
   soundEnabled,
+  isPaused = false,
 }) => {
   const { user, progress } = useAuth();
   const profile = AGE_BRACKETS[activeAgeBracket];
@@ -49,6 +52,19 @@ export const SpatialOrientationSimulator: React.FC<SpatialOrientationProps> = ({
   const [correctId, setCorrectId] = useState<number>(-1);
   const [startTime, setStartTime] = useState(0);
   const [totalTrials, setTotalTrials] = useState(0);
+  const pausedAtRef = React.useRef<number | null>(null);
+
+  useEffect(() => {
+    if (isPaused) {
+      if (isPlaying && pausedAtRef.current === null) {
+        pausedAtRef.current = performance.now();
+      }
+    } else if (pausedAtRef.current !== null) {
+      const pausedMs = performance.now() - pausedAtRef.current;
+      setStartTime((prev) => prev + pausedMs);
+      pausedAtRef.current = null;
+    }
+  }, [isPaused, isPlaying]);
 
   // Limit timers
   const baseTimeLimit = difficultyLevel === 'easy' ? 5.0 : difficultyLevel === 'intermediate' ? 3.5 : 2.2;
@@ -131,7 +147,7 @@ export const SpatialOrientationSimulator: React.FC<SpatialOrientationProps> = ({
   };
 
   const handleOptionClick = (idx: number) => {
-    if (!isPlaying) return;
+    if (!isPlaying || isPaused) return;
 
     const latencyMs = Math.round(performance.now() - startTime);
     const correct = idx === correctId;
@@ -314,36 +330,36 @@ export const SpatialOrientationSimulator: React.FC<SpatialOrientationProps> = ({
       </div>
 
       {/* Spatial Help Guide */}
-      {isTutorialOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-150">
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 max-w-sm w-full space-y-4 text-slate-200">
-            <h3 className="text-base font-bold text-white flex items-center gap-1.5 border-b border-slate-800 pb-2">
-              <Compass className="w-4 h-4 text-cyan-400" />
-              <span>How to Play Spatial Rotation</span>
-            </h3>
-            <div className="text-xs space-y-2.5 leading-relaxed">
-              <p>
-                This visual puzzle stimulates **mental transformation** and **spatial orientation** inside the parietal cortex.
-              </p>
-              <p>
-                1. Look at the **Rotated Target Shape** centered on the upper panel.
-              </p>
-              <p>
-                2. Mentally rotate the target shape to find which of the 4 selection cards represents the exact layout.
-              </p>
-              <p>
-                3. Speed counts! Submit the match before the countdown expires.
-              </p>
-            </div>
-            <button
-              onClick={() => setIsTutorialOpen(false)}
-              className="w-full py-2 bg-cyan-600 hover:bg-cyan-500 text-white font-bold rounded-xl text-xs cursor-pointer"
-            >
-              Close Tutorial
-            </button>
-          </div>
+      <ResponsiveModalShell
+        isOpen={isTutorialOpen}
+        onClose={() => setIsTutorialOpen(false)}
+        variant="dark"
+        maxWidthClass="max-w-sm"
+        title="How to Play Spatial Rotation"
+        icon={<Compass className="w-4 h-4 text-cyan-400" />}
+        footer={
+          <button
+            type="button"
+            onClick={() => setIsTutorialOpen(false)}
+            className="w-full py-2.5 bg-cyan-600 hover:bg-cyan-500 text-white font-bold rounded-xl text-xs cursor-pointer"
+          >
+            Got It — Back to Game
+          </button>
+        }
+      >
+        <div className="text-xs space-y-2.5 leading-relaxed text-slate-200">
+          <p>
+            This visual puzzle stimulates <strong>mental transformation</strong> and <strong>spatial orientation</strong> inside the parietal cortex.
+          </p>
+          <p>
+            1. Look at the <strong>Rotated Target Shape</strong> centered on the upper panel.
+          </p>
+          <p>
+            2. Mentally rotate the target shape to find which of the 4 selection cards represents the exact layout.
+          </p>
+          <p>3. Speed counts! Submit the match before the countdown expires.</p>
         </div>
-      )}
+      </ResponsiveModalShell>
     </div>
   );
 };

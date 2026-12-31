@@ -69,6 +69,7 @@ interface MemoryGridSimulatorProps {
   currentBPI: number;
   currentTier: number;
   soundEnabled: boolean;
+  isPaused?: boolean;
 }
 
 export const MemoryGridSimulator: React.FC<MemoryGridSimulatorProps> = ({
@@ -78,6 +79,7 @@ export const MemoryGridSimulator: React.FC<MemoryGridSimulatorProps> = ({
   currentBPI,
   currentTier,
   soundEnabled,
+  isPaused = false,
 }) => {
   const profile = AGE_BRACKETS[activeAgeBracket];
 
@@ -94,15 +96,53 @@ export const MemoryGridSimulator: React.FC<MemoryGridSimulatorProps> = ({
   const [isTutorialOpen, setIsTutorialOpen] = useState(false);
 
   const { user, progress } = useAuth();
+  const showTimerRef = React.useRef<number | null>(null);
+  const pausedAtRef = React.useRef<number | null>(null);
 
   useEffect(() => {
+    if (showTimerRef.current) clearTimeout(showTimerRef.current);
     setPhase('idle');
     setPattern([]);
     setUserSelected([]);
     setFeedback(null);
   }, [activeAgeBracket, difficultyLevel]);
 
+  useEffect(() => {
+    return () => {
+      if (showTimerRef.current) clearTimeout(showTimerRef.current);
+    };
+  }, []);
+
+  // Adjust recall latency clock & reveal transition on pause/resume
+  useEffect(() => {
+    if (isPaused) {
+      if (pausedAtRef.current === null && (phase === 'recalling' || phase === 'showing')) {
+        pausedAtRef.current = performance.now();
+      }
+      if (phase === 'showing' && showTimerRef.current) {
+        clearTimeout(showTimerRef.current);
+        showTimerRef.current = null;
+      }
+      return;
+    }
+
+    if (pausedAtRef.current !== null) {
+      if (phase === 'recalling') {
+        setStartTime((prev) => prev + (performance.now() - (pausedAtRef.current ?? performance.now())));
+      }
+      pausedAtRef.current = null;
+    }
+
+    if (phase === 'showing' && !showTimerRef.current) {
+      showTimerRef.current = window.setTimeout(() => {
+        setPhase('recalling');
+        setStartTime(performance.now());
+      }, 1600);
+    }
+  }, [isPaused, phase]);
+
   const startNewGame = () => {
+    if (showTimerRef.current) clearTimeout(showTimerRef.current);
     const patternCount =
       difficultyLevel === 'easy'
         ? 3
@@ -123,14 +163,15 @@ export const MemoryGridSimulator: React.FC<MemoryGridSimulatorProps> = ({
     setFeedback(null);
     setPhase('showing');
 
-    setTimeout(() => {
+    showTimerRef.current = window.setTimeout(() => {
       setPhase('recalling');
       setStartTime(performance.now());
+      showTimerRef.current = null;
     }, 2500);
   };
 
   const handleCellClick = (cellIdx: number) => {
-    if (phase !== 'recalling' || userSelected.includes(cellIdx)) return;
+    if (isPaused || phase !== 'recalling' || userSelected.includes(cellIdx)) return;
 
     playSelectionTapSound(soundEnabled);
 

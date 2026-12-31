@@ -16,6 +16,7 @@ interface StroopGameSimulatorProps {
   currentBPI: number;
   currentTier: number;
   soundEnabled: boolean;
+  isPaused?: boolean;
 }
 
 const TOTAL_TRIALS = 15;
@@ -115,6 +116,7 @@ export const StroopGameSimulator: React.FC<StroopGameSimulatorProps> = ({
   currentBPI,
   currentTier,
   soundEnabled,
+  isPaused = false,
 }) => {
   const profile = AGE_BRACKETS[activeAgeBracket];
 
@@ -141,7 +143,12 @@ export const StroopGameSimulator: React.FC<StroopGameSimulatorProps> = ({
   const [isSessionFinished, setIsSessionFinished] = useState(false);
 
   const timerRef = useRef<number | null>(null);
+  const advanceTimeoutRef = useRef<number | null>(null);
   const startTimeRef = useRef<number>(0);
+  const pausedAtRef = useRef<number | null>(null);
+  const pendingAdvanceRef = useRef<{ nextSessionCount: number; nextCorrectCount: number } | null>(null);
+  const isPausedRef = useRef<boolean>(isPaused);
+  isPausedRef.current = isPaused;
 
   const { user, progress } = useAuth();
 
@@ -197,6 +204,8 @@ export const StroopGameSimulator: React.FC<StroopGameSimulatorProps> = ({
   // Reset trial state when active age bracket changes
   useEffect(() => {
     if (timerRef.current) clearInterval(timerRef.current);
+    if (advanceTimeoutRef.current) clearTimeout(advanceTimeoutRef.current);
+    pendingAdvanceRef.current = null;
     setIsPlaying(false);
     setStimulus(null);
     setFeedback(null);
@@ -208,9 +217,45 @@ export const StroopGameSimulator: React.FC<StroopGameSimulatorProps> = ({
     setTimeRemaining(profile.stroopTimeLimit + 5);
   }, [activeAgeBracket]);
 
+  // Cleanup on unmount
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+      if (advanceTimeoutRef.current) clearTimeout(advanceTimeoutRef.current);
+    };
+  }, []);
+
+  // Adjust reaction clock and deferred trial advance when paused/resumed
+  useEffect(() => {
+    if (isPaused) {
+      if (isPlaying && pausedAtRef.current === null) {
+        pausedAtRef.current = performance.now();
+      }
+      return;
+    }
+
+    if (pausedAtRef.current !== null) {
+      startTimeRef.current += performance.now() - pausedAtRef.current;
+      pausedAtRef.current = null;
+    }
+
+    if (pendingAdvanceRef.current) {
+      const pending = pendingAdvanceRef.current;
+      pendingAdvanceRef.current = null;
+      if (pending.nextSessionCount >= TOTAL_TRIALS) {
+        setIsSessionFinished(true);
+        if (pending.nextCorrectCount >= 8) {
+          confetti({ particleCount: 80, spread: 80, origin: { y: 0.6 } });
+        }
+      } else {
+        startNewTrial(pending.nextSessionCount, pending.nextCorrectCount);
+      }
+    }
+  }, [isPaused, isPlaying]);
+
   // Handle countdown timer
   useEffect(() => {
-    if (!isPlaying) return;
+    if (!isPlaying || isPaused) return;
 
     timerRef.current = window.setInterval(() => {
       setTimeRemaining((prev) => Math.max(0, prev - 0.1));
@@ -219,18 +264,18 @@ export const StroopGameSimulator: React.FC<StroopGameSimulatorProps> = ({
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
     };
-  }, [isPlaying]);
+  }, [isPlaying, isPaused]);
 
   // Handle timeout safely in an effect outside render
   useEffect(() => {
-    if (isPlaying && timeRemaining <= 0) {
+    if (isPlaying && !isPaused && timeRemaining <= 0) {
       handleAnswerSelect('', true); // Timeout
     }
-  }, [isPlaying, timeRemaining]);
+  }, [isPlaying, isPaused, timeRemaining]);
 
   // Handle player answer select
   const handleAnswerSelect = (selectedColorName: string, isTimeout: boolean = false) => {
-    if (!isPlaying || !stimulus) return;
+    if (!isPlaying || isPausedRef.current || !stimulus) return;
     setIsPlaying(false);
     if (timerRef.current) clearInterval(timerRef.current);
 
@@ -299,7 +344,12 @@ export const StroopGameSimulator: React.FC<StroopGameSimulatorProps> = ({
     }
 
     // Auto-advance to next round after 1s (15 trials per level)
-    setTimeout(() => {
+    if (advanceTimeoutRef.current) clearTimeout(advanceTimeoutRef.current);
+    advanceTimeoutRef.current = window.setTimeout(() => {
+      if (isPausedRef.current) {
+        pendingAdvanceRef.current = { nextSessionCount, nextCorrectCount };
+        return;
+      }
       if (nextSessionCount >= TOTAL_TRIALS) {
         setIsSessionFinished(true);
         if (nextCorrectCount >= 8) {
@@ -318,7 +368,7 @@ export const StroopGameSimulator: React.FC<StroopGameSimulatorProps> = ({
   // Keyboard hotkey support (1, 2, 3, 4) for lightning-fast answers
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (!isPlaying || isSessionFinished) return;
+      if (!isPlaying || isPaused || isSessionFinished) return;
       if (['1', '2', '3', '4'].includes(e.key)) {
         const index = parseInt(e.key, 10) - 1;
         if (options[index]) {
@@ -330,7 +380,7 @@ export const StroopGameSimulator: React.FC<StroopGameSimulatorProps> = ({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isPlaying, isSessionFinished, options]);
+  }, [isPlaying, isPaused, isSessionFinished, options]);
 
   return (
     <div className="w-full flex-1 flex flex-col justify-between max-w-2xl mx-auto p-4 sm:p-6 bg-white border border-[#E8E8F0] rounded-3xl shadow-sm relative overflow-hidden min-h-[540px]">
@@ -505,7 +555,7 @@ export const StroopGameSimulator: React.FC<StroopGameSimulatorProps> = ({
                 return (
                   <button
                     key={colName}
-                    disabled={!isPlaying}
+                    disabled={!isPlaying || isPaused}
                     onClick={() => handleAnswerSelect(colName)}
                     className={`py-3.5 px-4 min-h-[52px] rounded-2xl font-extrabold text-sm tracking-wide transition-all transform active:scale-95 shadow-sm hover:shadow-md ${palette.bgClass} disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2`}
                   >

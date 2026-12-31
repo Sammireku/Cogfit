@@ -1,16 +1,12 @@
 import React from 'react';
 import {
   Brain,
-  Zap,
   Target,
   Sparkles,
   BookOpen,
-  Award,
-  CheckCircle2,
-  X,
   Layers,
-  Activity
 } from 'lucide-react';
+import { ResponsiveModalShell } from './ResponsiveModalShell';
 
 export interface GameNeuroscienceInfo {
   id: string;
@@ -212,12 +208,57 @@ export const GAME_NEUROSCIENCE_DATA: Record<string, GameNeuroscienceInfo> = {
     clinicalParadigm: 'Raven’s Advanced Progressive Matrices (RAPM) Multi-Variable Series',
     color: '#8b5cf6',
   },
+  prismmatch: {
+    id: 'prismmatch',
+    title: 'Prism Match Puzzle',
+    domain: 'Problem Solving & Sequential Pattern Planning',
+    anatomicalRegion: 'Dorsolateral Prefrontal Cortex (dlPFC) & Posterior Parietal Cortex',
+    lobe: 'Frontal & Parietal Lobes',
+    neurotransmitter: 'Dopamine & Acetylcholine',
+    realWorldTransfer: 'Planning multi-step workflows, spotting visual patterns quickly, and optimizing resource budgets.',
+    clinicalParadigm: 'Match-3 Combinatorial Look-Ahead & Planning Task',
+    color: '#635BFF',
+  },
+  blockdrop: {
+    id: 'blockdrop',
+    title: 'Block Drop Puzzle',
+    domain: 'Problem Solving & Dynamic Spatial Packing',
+    anatomicalRegion: 'Superior Parietal Lobule & Premotor Cortex',
+    lobe: 'Parietal & Frontal Lobes',
+    neurotransmitter: 'Dopamine & Glutamate',
+    realWorldTransfer: 'Fast spatial reasoning, mentally rotating objects, and staying calm under rising time pressure.',
+    clinicalParadigm: 'Dynamic Polyomino Spatial Fit & Mental Rotation Paradigm',
+    color: '#10B981',
+  },
+  pipeflow: {
+    id: 'pipeflow',
+    title: 'Pipe Flow Puzzle',
+    domain: 'Problem Solving & Spatial Path Planning',
+    anatomicalRegion: 'Anterior Prefrontal Cortex & Superior Parietal Lobule',
+    lobe: 'Frontal & Parietal Lobes',
+    neurotransmitter: 'Dopamine & Acetylcholine',
+    realWorldTransfer: 'Routing workflows, avoiding bottlenecks, and holding multi-step spatial constraints in mind.',
+    clinicalParadigm: 'Graph-Partition Path Connection & Full-Cover Planning Task',
+    color: '#0284C7',
+  },
+  tileslide: {
+    id: 'tileslide',
+    title: 'Tile Slide Puzzle',
+    domain: 'Problem Solving & Sequential State-Space Search',
+    anatomicalRegion: 'Dorsolateral Prefrontal Cortex (dlPFC) & Premotor Areas',
+    lobe: 'Frontal Lobe',
+    neurotransmitter: 'Dopamine & Norepinephrine',
+    realWorldTransfer: 'Working backward from a goal, sequencing dependent steps, and breaking complex goals into sub-tasks.',
+    clinicalParadigm: 'Classic N-Puzzle Heuristic State-Space Planning Task',
+    color: '#F97360',
+  },
 };
 
 interface WhyThisGameModalProps {
   gameId: string | null;
   isOpen: boolean;
   onClose: () => void;
+  onBack?: () => void;
   theme?: 'playful' | 'neumorphic' | 'highcontrast';
 }
 
@@ -225,6 +266,7 @@ export const WhyThisGameModal: React.FC<WhyThisGameModalProps> = ({
   gameId,
   isOpen,
   onClose,
+  onBack,
   theme = 'neumorphic',
 }) => {
   if (!isOpen || !gameId) return null;
@@ -232,88 +274,71 @@ export const WhyThisGameModal: React.FC<WhyThisGameModalProps> = ({
   const data = GAME_NEUROSCIENCE_DATA[gameId] || GAME_NEUROSCIENCE_DATA.stroop;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-950/85 backdrop-blur-md animate-in fade-in duration-200">
-      <div
-        className={`w-full max-w-lg rounded-3xl border p-5 sm:p-6 shadow-2xl relative transition-all ${
-          theme === 'highcontrast'
-            ? 'bg-black border-4 border-yellow-400 text-white'
-            : theme === 'playful'
-            ? 'bg-gradient-to-br from-purple-50 via-white to-pink-50 border-2 border-purple-200 text-slate-800'
-            : 'bg-slate-900 border-slate-800 text-white'
-        }`}
-      >
-        {/* Top Header */}
-        <div className="flex items-center justify-between border-b border-slate-800 pb-3 mb-4">
-          <div className="flex items-center gap-2.5">
-            <span
-              className="p-2 rounded-xl text-slate-950 font-black"
-              style={{ backgroundColor: data.color }}
-            >
-              <Brain className="w-5 h-5" />
-            </span>
-            <div>
-              <span className="text-[10px] font-mono uppercase tracking-widest text-slate-400 block font-bold">
-                Clinical Psychometrics
-              </span>
-              <h3 className="text-lg font-black text-white">{data.title}</h3>
-            </div>
-          </div>
-          <button
-            onClick={onClose}
-            className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition-all cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Content Breakdown */}
-        <div className="space-y-3.5 text-xs">
-          {/* Anatomical Region & Lobe */}
-          <div className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 space-y-1">
-            <span className="text-[10px] font-mono text-cyan-400 uppercase font-bold flex items-center gap-1.5">
-              <Layers className="w-3.5 h-3.5" />
-              <span>Targeted Anatomical Circuit ({data.lobe})</span>
-            </span>
-            <p className="font-bold text-white text-sm">{data.anatomicalRegion}</p>
-            <div className="flex items-center gap-2 pt-1 font-mono text-[11px] text-amber-300">
-              <span>🧪 Neurotransmitter:</span>
-              <span className="font-bold text-white">{data.neurotransmitter}</span>
-            </div>
-          </div>
-
-          {/* Primary Cognitive Domain */}
-          <div className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 space-y-1">
-            <span className="text-[10px] font-mono text-purple-400 uppercase font-bold flex items-center gap-1.5">
-              <Target className="w-3.5 h-3.5" />
-              <span>Cognitive Domain</span>
-            </span>
-            <p className="text-slate-200 font-semibold">{data.domain}</p>
-          </div>
-
-          {/* Real-World Transfer (Why It Matters in Everyday Life) */}
-          <div className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 space-y-1">
-            <span className="text-[10px] font-mono text-emerald-400 uppercase font-bold flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Everyday Real-World Transfer</span>
-            </span>
-            <p className="text-slate-300 leading-relaxed">{data.realWorldTransfer}</p>
-          </div>
-
-          {/* Clinical Scientific Reference */}
-          <div className="p-2.5 rounded-xl bg-slate-850 border border-slate-800 font-mono text-[10px] text-slate-400 flex items-center gap-2">
-            <BookOpen className="w-4 h-4 text-cyan-400 shrink-0" />
-            <span className="truncate">Reference: {data.clinicalParadigm}</span>
-          </div>
-        </div>
-
-        {/* Close button */}
-        <button
-          onClick={onClose}
-          className="mt-5 w-full py-3 bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs uppercase tracking-wider rounded-xl transition-all cursor-pointer font-mono"
+    <ResponsiveModalShell
+      isOpen={isOpen}
+      onClose={onClose}
+      onBack={onBack || onClose}
+      onCancel={onClose}
+      variant="dark"
+      maxWidthClass="max-w-lg"
+      title={data.title}
+      subtitle="Clinical Psychometrics"
+      icon={
+        <span
+          className="p-2 rounded-xl text-slate-950 font-black flex items-center justify-center"
+          style={{ backgroundColor: data.color }}
         >
-          Got It, Let’s Train!
+          <Brain className="w-5 h-5" />
+        </span>
+      }
+      footer={
+        <button
+          type="button"
+          onClick={onClose}
+          className={`w-full py-3 font-bold text-xs uppercase tracking-wider rounded-xl transition-all cursor-pointer font-mono ${
+            theme === 'highcontrast'
+              ? 'bg-yellow-400 hover:bg-yellow-300 text-slate-950'
+              : 'bg-slate-800 hover:bg-slate-700 text-white'
+          }`}
+        >
+          Got It, Let’s Train
         </button>
+      }
+    >
+      <div className="space-y-3.5 text-xs">
+        <div className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 space-y-1">
+          <span className="text-[10px] font-mono text-cyan-400 uppercase font-bold flex items-center gap-1.5">
+            <Layers className="w-3.5 h-3.5" />
+            <span>Targeted Anatomical Circuit ({data.lobe})</span>
+          </span>
+          <p className="font-bold text-white text-sm">{data.anatomicalRegion}</p>
+          <div className="flex flex-wrap items-center gap-1.5 pt-1 font-mono text-[11px] text-amber-300">
+            <span>Neurotransmitter:</span>
+            <span className="font-bold text-white">{data.neurotransmitter}</span>
+          </div>
+        </div>
+
+        <div className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 space-y-1">
+          <span className="text-[10px] font-mono text-purple-400 uppercase font-bold flex items-center gap-1.5">
+            <Target className="w-3.5 h-3.5" />
+            <span>Cognitive Domain</span>
+          </span>
+          <p className="text-slate-200 font-semibold">{data.domain}</p>
+        </div>
+
+        <div className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 space-y-1">
+          <span className="text-[10px] font-mono text-emerald-400 uppercase font-bold flex items-center gap-1.5">
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>Everyday Real-World Transfer</span>
+          </span>
+          <p className="text-slate-300 leading-relaxed">{data.realWorldTransfer}</p>
+        </div>
+
+        <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 font-mono text-[11px] text-slate-400 flex items-center gap-2">
+          <BookOpen className="w-4 h-4 text-cyan-400 shrink-0" />
+          <span className="break-words">Reference: {data.clinicalParadigm}</span>
+        </div>
       </div>
-    </div>
+    </ResponsiveModalShell>
   );
 };

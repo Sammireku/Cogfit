@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { recordGameTrialToFirestore } from '../services/userService';
 import confetti from 'canvas-confetti';
 import { Brain, Flame, Award, HelpCircle, AlertCircle, CheckCircle2, XCircle } from 'lucide-react';
+import { ResponsiveModalShell } from './ResponsiveModalShell';
 
 interface TaskMatrixProps {
   activeAgeBracket: AgeBracketKey;
@@ -13,6 +14,7 @@ interface TaskMatrixProps {
   currentBPI: number;
   currentTier: number;
   soundEnabled: boolean;
+  isPaused?: boolean;
 }
 
 export const TaskMatrixSimulator: React.FC<TaskMatrixProps> = ({
@@ -22,6 +24,7 @@ export const TaskMatrixSimulator: React.FC<TaskMatrixProps> = ({
   currentBPI,
   currentTier,
   soundEnabled,
+  isPaused = false,
 }) => {
   const { user, progress } = useAuth();
   const profile = AGE_BRACKETS[activeAgeBracket];
@@ -52,6 +55,42 @@ export const TaskMatrixSimulator: React.FC<TaskMatrixProps> = ({
   // Time stamp
   const [startTime, setStartTime] = useState(0);
   const [totalTrials, setTotalTrials] = useState(0);
+  const letterTimerRef = React.useRef<number | null>(null);
+  const pausedAtRef = React.useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (letterTimerRef.current) clearTimeout(letterTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (isPaused) {
+      if (isPlaying && pausedAtRef.current === null) {
+        pausedAtRef.current = performance.now();
+      }
+      if (gameState === 'letter' && letterTimerRef.current) {
+        clearTimeout(letterTimerRef.current);
+        letterTimerRef.current = null;
+      }
+      return;
+    }
+
+    if (pausedAtRef.current !== null) {
+      const pausedMs = performance.now() - pausedAtRef.current;
+      setStartTime((prev) => prev + pausedMs);
+      pausedAtRef.current = null;
+    }
+
+    if (gameState === 'letter' && !letterTimerRef.current) {
+      letterTimerRef.current = window.setTimeout(() => {
+        setGameState('distractor');
+        generateDistractor();
+        setStartTime(performance.now());
+        letterTimerRef.current = null;
+      }, 1200);
+    }
+  }, [isPaused, isPlaying, gameState]);
 
   // Synthesizer Audio
   const playBeep = (freq: number, type: OscillatorType = 'sine', duration = 0.15) => {
@@ -144,17 +183,20 @@ export const TaskMatrixSimulator: React.FC<TaskMatrixProps> = ({
   };
 
   const presentItem = (seq: string[], idx: number) => {
+    if (letterTimerRef.current) clearTimeout(letterTimerRef.current);
     setGameState('letter');
     playBeep(440, 'triangle', 0.2);
-    setTimeout(() => {
+    letterTimerRef.current = window.setTimeout(() => {
       // Trigger Interleaved Distractor
       setGameState('distractor');
       generateDistractor();
       setStartTime(performance.now());
+      letterTimerRef.current = null;
     }, 1800);
   };
 
   const handleDistractorResponse = (choice: boolean) => {
+    if (isPaused) return;
     const isCorrect = choice === distractorAnswer;
     const latencyMs = Math.round(performance.now() - startTime);
 
@@ -177,6 +219,7 @@ export const TaskMatrixSimulator: React.FC<TaskMatrixProps> = ({
   };
 
   const handleRecallSelect = (item: string) => {
+    if (isPaused) return;
     const updated = [...userRecall, item];
     setUserRecall(updated);
     playBeep(494, 'sine', 0.06);
@@ -429,36 +472,32 @@ export const TaskMatrixSimulator: React.FC<TaskMatrixProps> = ({
       </div>
 
       {/* Tutorial panel */}
-      {isTutorialOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-150">
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 max-w-sm w-full space-y-4 text-slate-200">
-            <h3 className="text-base font-bold text-white flex items-center gap-1.5 border-b border-slate-800 pb-2">
-              <Brain className="w-4 h-4 text-emerald-400" />
-              <span>How to Play Task Matrix</span>
-            </h3>
-            <div className="text-xs space-y-2.5 leading-relaxed">
-              <p>
-                This complex cognitive task combines **immediate memory storage** with interleaved **distractor computation**.
-              </p>
-              <p>
-                1. A visual symbol (letter, word, or emoji) is shown. Memorize it!
-              </p>
-              <p>
-                2. A True/False math equation or logic query will flash. Answer correctly to proceed.
-              </p>
-              <p>
-                3. Repeat until the sequence is complete. Finally, enter the symbols in their precise starting order.
-              </p>
-            </div>
-            <button
-              onClick={() => setIsTutorialOpen(false)}
-              className="w-full py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl text-xs cursor-pointer"
-            >
-              Close Tutorial
-            </button>
-          </div>
+      <ResponsiveModalShell
+        isOpen={isTutorialOpen}
+        onClose={() => setIsTutorialOpen(false)}
+        variant="dark"
+        maxWidthClass="max-w-sm"
+        title="How to Play Task Matrix"
+        icon={<Brain className="w-4 h-4 text-emerald-400" />}
+        footer={
+          <button
+            type="button"
+            onClick={() => setIsTutorialOpen(false)}
+            className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl text-xs cursor-pointer"
+          >
+            Got It — Back to Game
+          </button>
+        }
+      >
+        <div className="text-xs space-y-2.5 leading-relaxed text-slate-200">
+          <p>
+            This complex cognitive task combines <strong>immediate memory storage</strong> with interleaved <strong>distractor computation</strong>.
+          </p>
+          <p>1. A visual symbol (letter, word, or emoji) is shown. Memorize it!</p>
+          <p>2. A True/False math equation or logic query will flash. Answer correctly to proceed.</p>
+          <p>3. Repeat until the sequence is complete. Finally, enter the symbols in their precise starting order.</p>
         </div>
-      )}
+      </ResponsiveModalShell>
     </div>
   );
 };

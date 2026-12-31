@@ -29,6 +29,7 @@ import { SpatialGrid } from '../games/SpatialGrid';
 import { SymbolSearch } from '../games/SymbolSearch';
 import { StroopTask } from '../games/StroopTask';
 import { SpatialOrientationSimulator } from './SpatialOrientationSimulator';
+import { ResponsiveModalShell } from './ResponsiveModalShell';
 
 interface IqSuiteDashboardProps {
   currentTheme: 'playful' | 'neumorphic' | 'highcontrast';
@@ -558,100 +559,99 @@ export const IqSuiteDashboard: React.FC<IqSuiteDashboardProps> = ({
       )}
 
       {/* Ghost matchmaking modal */}
-      {showGhostModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1E1B4B]/60 backdrop-blur-sm">
-          <div className="w-full max-w-sm rounded-3xl bg-white border border-[#E8E8F0] shadow-2xl p-6 text-center space-y-4 relative overflow-hidden">
+      <ResponsiveModalShell
+        isOpen={showGhostModal}
+        onClose={() => setShowGhostModal(false)}
+        onBack={() => setShowGhostModal(false)}
+        onCancel={() => setShowGhostModal(false)}
+        variant="light"
+        maxWidthClass="max-w-sm"
+        title="Ghost Match Arena"
+        subtitle={`${rankPercentile}th Percentile Matchmaking`}
+        bodyClassName="px-5 py-5 text-center space-y-4"
+      >
+        {ghostMatchStatus === 'searching' && (
+          <div className="space-y-4 py-4">
+            <RefreshCw className="w-10 h-10 text-[#635BFF] animate-spin mx-auto" />
+            <div>
+              <h4 className="font-extrabold text-[#1E1B4B]">Syncing Records…</h4>
+              <p className="text-xs text-[#5C5B7A] mt-1">
+                Scanning population data within {rankPercentile}th percentile…
+              </p>
+            </div>
+          </div>
+        )}
+
+        {ghostMatchStatus === 'matched' && (
+          <div className="space-y-4">
+            <div className="flex justify-around items-center py-3">
+              <div>
+                <div className="w-12 h-12 rounded-full bg-[#EFEBFF] text-[#4C1D95] font-extrabold text-sm flex items-center justify-center mx-auto">
+                  {activeProfileName[0]}
+                </div>
+                <span className="text-xs font-extrabold text-[#1E1B4B] block mt-2">
+                  {activeProfileName}
+                </span>
+                <span className="text-[11px] font-semibold text-[#635BFF] tabular-nums">
+                  IQ {estimatedIq}
+                </span>
+              </div>
+              <span className="text-lg font-extrabold text-[#F97360] italic">VS</span>
+              <div>
+                <div className="w-12 h-12 rounded-full bg-[#FFF2F0] text-[#9A3412] font-extrabold text-sm flex items-center justify-center mx-auto">
+                  {opponentName[0]}
+                </div>
+                <span className="text-xs font-extrabold text-[#1E1B4B] block mt-2">
+                  {opponentName}
+                </span>
+                <span className="text-[11px] font-semibold text-[#F97360] tabular-nums">
+                  IQ {opponentRank}
+                </span>
+              </div>
+            </div>
+
+            <div className="p-3.5 bg-[#FAF9F5] rounded-2xl border border-[#E8E8F0] text-xs text-[#5C5B7A] text-left space-y-1">
+              <span className="font-extrabold text-[#635BFF] text-[10px] block uppercase tracking-wider">
+                Ghost Challenge Protocol
+              </span>
+              <p>
+                Complete any Standard Test. The highest accuracy-to-latency ratio wins the
+                asynchronous bracket.
+              </p>
+            </div>
+
+            <button
+              onClick={completeGhostBattle}
+              className="w-full py-3 bg-[#635BFF] hover:bg-[#5148E5] text-white font-bold text-xs uppercase tracking-wider rounded-xl cursor-pointer transition-colors"
+            >
+              Enter Asymmetric Arena
+            </button>
+          </div>
+        )}
+
+        {ghostMatchStatus === 'finished' && (
+          <div className="space-y-4 py-2">
+            <div className="p-3.5 bg-[#D1FAE5] text-[#059669] rounded-full inline-block">
+              <TrophyIcon className="w-8 h-8" />
+            </div>
+            <div>
+              <h4 className="font-extrabold text-[#1E1B4B] text-lg">
+                Ghost Battle Victory!
+              </h4>
+              <p className="text-xs text-[#5C5B7A] mt-1 leading-relaxed">
+                Your visual-motor accuracy outperformed {opponentName}&apos;s recording by
+                14.5%. Standard rating updated.
+              </p>
+            </div>
             <button
               onClick={() => setShowGhostModal(false)}
-              className="absolute top-4 right-4 text-[#7C7B99] hover:text-[#1E1B4B] font-bold text-xs cursor-pointer"
+              className="w-full py-2.5 bg-[#1E1B4B] hover:bg-[#635BFF] text-white font-bold text-xs uppercase rounded-xl cursor-pointer transition-colors"
             >
-              Cancel
+              Done
             </button>
-
-            {ghostMatchStatus === 'searching' && (
-              <div className="space-y-4 py-4">
-                <RefreshCw className="w-10 h-10 text-[#635BFF] animate-spin mx-auto" />
-                <div>
-                  <h4 className="font-extrabold text-[#1E1B4B]">Syncing Records…</h4>
-                  <p className="text-xs text-[#5C5B7A] mt-1">
-                    Scanning population data within {rankPercentile}th percentile…
-                  </p>
-                </div>
-              </div>
-            )}
-
-            {ghostMatchStatus === 'matched' && (
-              <div className="space-y-4">
-                <div className="flex justify-around items-center py-4">
-                  <div>
-                    <div className="w-12 h-12 rounded-full bg-[#EFEBFF] text-[#4C1D95] font-extrabold text-sm flex items-center justify-center mx-auto">
-                      {activeProfileName[0]}
-                    </div>
-                    <span className="text-xs font-extrabold text-[#1E1B4B] block mt-2">
-                      {activeProfileName}
-                    </span>
-                    <span className="text-[11px] font-semibold text-[#635BFF] tabular-nums">
-                      IQ {estimatedIq}
-                    </span>
-                  </div>
-                  <span className="text-lg font-extrabold text-[#F97360] italic">VS</span>
-                  <div>
-                    <div className="w-12 h-12 rounded-full bg-[#FFF2F0] text-[#9A3412] font-extrabold text-sm flex items-center justify-center mx-auto">
-                      {opponentName[0]}
-                    </div>
-                    <span className="text-xs font-extrabold text-[#1E1B4B] block mt-2">
-                      {opponentName}
-                    </span>
-                    <span className="text-[11px] font-semibold text-[#F97360] tabular-nums">
-                      IQ {opponentRank}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="p-3.5 bg-[#FAF9F5] rounded-2xl border border-[#E8E8F0] text-xs text-[#5C5B7A] text-left space-y-1">
-                  <span className="font-extrabold text-[#635BFF] text-[10px] block uppercase tracking-wider">
-                    Ghost Challenge Protocol
-                  </span>
-                  <p>
-                    Complete any Standard Test. The highest accuracy-to-latency ratio wins the
-                    asynchronous bracket.
-                  </p>
-                </div>
-
-                <button
-                  onClick={completeGhostBattle}
-                  className="w-full py-3 bg-[#635BFF] hover:bg-[#5148E5] text-white font-bold text-xs uppercase tracking-wider rounded-xl cursor-pointer transition-colors"
-                >
-                  Enter Asymmetric Arena
-                </button>
-              </div>
-            )}
-
-            {ghostMatchStatus === 'finished' && (
-              <div className="space-y-4 py-2">
-                <div className="p-3.5 bg-[#D1FAE5] text-[#059669] rounded-full inline-block">
-                  <TrophyIcon className="w-8 h-8" />
-                </div>
-                <div>
-                  <h4 className="font-extrabold text-[#1E1B4B] text-lg">
-                    Ghost Battle Victory!
-                  </h4>
-                  <p className="text-xs text-[#5C5B7A] mt-1 leading-relaxed">
-                    Your visual-motor accuracy outperformed {opponentName}&apos;s recording by
-                    14.5%. Standard rating updated.
-                  </p>
-                </div>
-                <button
-                  onClick={() => setShowGhostModal(false)}
-                  className="w-full py-2.5 bg-[#1E1B4B] hover:bg-[#635BFF] text-white font-bold text-xs uppercase rounded-xl cursor-pointer transition-colors"
-                >
-                  Close Match
-                </button>
-              </div>
-            )}
           </div>
-        </div>
-      )}
+        )}
+      </ResponsiveModalShell>
     </div>
   );
 };

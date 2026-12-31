@@ -5,6 +5,7 @@ import confetti from 'canvas-confetti';
 import { Zap, Flame, Award, CheckCircle, XCircle, HelpCircle, RotateCcw } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { recordGameTrialToFirestore } from '../services/userService';
+import { ResponsiveModalShell } from './ResponsiveModalShell';
 
 interface SpeedMatchSimulatorProps {
   activeAgeBracket: AgeBracketKey;
@@ -13,6 +14,7 @@ interface SpeedMatchSimulatorProps {
   currentBPI: number;
   currentTier: number;
   soundEnabled: boolean;
+  isPaused?: boolean;
 }
 
 // Cognitive symbols with colors for matching
@@ -32,6 +34,7 @@ export const SpeedMatchSimulator: React.FC<SpeedMatchSimulatorProps> = ({
   currentBPI,
   currentTier,
   soundEnabled,
+  isPaused = false,
 }) => {
   const { user, progress } = useAuth();
   const profile = AGE_BRACKETS[activeAgeBracket];
@@ -47,6 +50,19 @@ export const SpeedMatchSimulator: React.FC<SpeedMatchSimulatorProps> = ({
   const [startTime, setStartTime] = useState(0);
   const [totalTrials, setTotalTrials] = useState(0);
   const [isTutorialOpen, setIsTutorialOpen] = useState(false);
+  const pausedAtRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (isPaused) {
+      if (isPlaying && pausedAtRef.current === null) {
+        pausedAtRef.current = performance.now();
+      }
+    } else if (pausedAtRef.current !== null) {
+      const pausedDuration = performance.now() - pausedAtRef.current;
+      setStartTime((prev) => prev + pausedDuration);
+      pausedAtRef.current = null;
+    }
+  }, [isPaused, isPlaying]);
 
   // Time Limit adjusts based on difficulty: Easy gets 4s, Intermediate 2.5s, Difficult 1.5s
   const baseTimeLimit =
@@ -124,7 +140,7 @@ export const SpeedMatchSimulator: React.FC<SpeedMatchSimulatorProps> = ({
   };
 
   const handleResponse = (isMatchDeclared: boolean) => {
-    if (!isPlaying || !currentSymbol) return;
+    if (!isPlaying || isPaused || !currentSymbol) return;
 
     playClickSound();
     const latencyMs = Math.round(performance.now() - startTime);
@@ -314,39 +330,39 @@ export const SpeedMatchSimulator: React.FC<SpeedMatchSimulatorProps> = ({
       </div>
 
       {/* Tutorial modal */}
-      {isTutorialOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-150">
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 max-w-sm w-full space-y-4 text-slate-200">
-            <h3 className="text-base font-bold text-white flex items-center gap-1.5 border-b border-slate-800 pb-2">
-              <Zap className="w-4 h-4 text-blue-400" />
-              <span>How to Play Speed Match</span>
-            </h3>
-            <div className="text-xs space-y-2.5 leading-relaxed">
-              <p>
-                This speed challenge exercises your **working memory update rate** and **processing speed**.
-              </p>
-              <p>
-                1. A shape will appear in the center.
-              </p>
-              <p>
-                2. Tap <strong className="text-emerald-400">MATCH</strong> if the shape is identical to the one shown immediately before.
-              </p>
-              <p>
-                3. Tap <strong className="text-slate-400">DIFFERENT</strong> if they do not match.
-              </p>
-              <p className="bg-slate-950 p-2 rounded-lg border border-slate-800 text-[10px] text-slate-400 font-mono">
-                💡 Tip: The first card has no predecessor, so it can never match!
-              </p>
-            </div>
-            <button
-              onClick={() => setIsTutorialOpen(false)}
-              className="w-full py-2 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl text-xs cursor-pointer"
-            >
-              Close Tutorial
-            </button>
-          </div>
+      <ResponsiveModalShell
+        isOpen={isTutorialOpen}
+        onClose={() => setIsTutorialOpen(false)}
+        variant="dark"
+        maxWidthClass="max-w-sm"
+        title="How to Play Speed Match"
+        icon={<Zap className="w-4 h-4 text-blue-400" />}
+        footer={
+          <button
+            type="button"
+            onClick={() => setIsTutorialOpen(false)}
+            className="w-full py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl text-xs cursor-pointer"
+          >
+            Got It — Back to Game
+          </button>
+        }
+      >
+        <div className="text-xs space-y-2.5 leading-relaxed text-slate-200">
+          <p>
+            This speed challenge exercises your <strong>working memory update rate</strong> and <strong>processing speed</strong>.
+          </p>
+          <p>1. A shape will appear in the center.</p>
+          <p>
+            2. Tap <strong className="text-emerald-400">MATCH</strong> if the shape is identical to the one shown immediately before.
+          </p>
+          <p>
+            3. Tap <strong className="text-slate-300">DIFFERENT</strong> if they do not match.
+          </p>
+          <p className="bg-slate-950 p-2.5 rounded-lg border border-slate-800 text-[11px] text-slate-400 font-mono">
+            Tip: The first card has no predecessor, so tap DIFFERENT on card #1!
+          </p>
         </div>
-      )}
+      </ResponsiveModalShell>
     </div>
   );
 };

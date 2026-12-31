@@ -8,6 +8,7 @@ interface ParentChildCoopGameProps {
   soundEnabled: boolean;
   onRecordTrial?: (isCorrect: boolean, latencyMs: number) => void;
   currentBPI?: number;
+  isPaused?: boolean;
 }
 
 interface CoopRoundItem {
@@ -23,6 +24,7 @@ export const ParentChildCoopGame: React.FC<ParentChildCoopGameProps> = ({
   soundEnabled,
   onRecordTrial,
   currentBPI = 650,
+  isPaused = false,
 }) => {
   const [level, setLevel] = useState(1);
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
@@ -42,7 +44,12 @@ export const ParentChildCoopGame: React.FC<ParentChildCoopGameProps> = ({
   const timeLimit = levelTimeLimits[level - 1] || 8;
   const [timeLeft, setTimeLeft] = useState(timeLimit);
   const startTimeRef = useRef(performance.now());
+  const pausedAtRef = useRef<number | null>(null);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const advanceTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const isPausedRef = useRef(isPaused);
+  isPausedRef.current = isPaused;
+  const pendingAdvanceRef = useRef<{ lastCorrect: boolean; latency: number } | null>(null);
 
   // Sound generator
   const playSound = (freq: number, type: OscillatorType = 'sine', duration = 0.15) => {
@@ -332,9 +339,35 @@ export const ParentChildCoopGame: React.FC<ParentChildCoopGameProps> = ({
     triggerHaptic('tap');
   };
 
+  // Adjust reaction clock and pending advance on pause/resume
+  useEffect(() => {
+    if (isPaused) {
+      if (isPlaying && pausedAtRef.current === null) {
+        pausedAtRef.current = performance.now();
+      }
+      return;
+    }
+    if (pausedAtRef.current !== null) {
+      startTimeRef.current += performance.now() - pausedAtRef.current;
+      pausedAtRef.current = null;
+    }
+    if (pendingAdvanceRef.current) {
+      const { lastCorrect, latency } = pendingAdvanceRef.current;
+      pendingAdvanceRef.current = null;
+      advanceNextQuestion(lastCorrect, latency);
+    }
+  }, [isPaused, isPlaying]);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+      if (advanceTimeoutRef.current) clearTimeout(advanceTimeoutRef.current);
+    };
+  }, []);
+
   // Timer countdown hook
   useEffect(() => {
-    if (!isPlaying || showLevelScore || roundFeedback) return;
+    if (!isPlaying || showLevelScore || roundFeedback || isPaused) return;
 
     timerRef.current = setInterval(() => {
       setTimeLeft((prev) => {
@@ -350,7 +383,7 @@ export const ParentChildCoopGame: React.FC<ParentChildCoopGameProps> = ({
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
     };
-  }, [isPlaying, currentQuestionIndex, showLevelScore, roundFeedback]);
+  }, [isPlaying, currentQuestionIndex, showLevelScore, roundFeedback, isPaused]);
 
   // Timeout handler
   const handleTimeout = () => {
@@ -358,14 +391,19 @@ export const ParentChildCoopGame: React.FC<ParentChildCoopGameProps> = ({
     setRoundFeedback('miss');
     playSound(220, 'triangle', 0.3);
     setSynergyStreak(0);
-    setTimeout(() => {
+    if (advanceTimeoutRef.current) clearTimeout(advanceTimeoutRef.current);
+    advanceTimeoutRef.current = setTimeout(() => {
+      if (isPausedRef.current) {
+        pendingAdvanceRef.current = { lastCorrect: false, latency: timeLimit * 1000 };
+        return;
+      }
       advanceNextQuestion(false, timeLimit * 1000);
     }, 1200);
   };
 
   // Handle Child tap
   const handleChildSelect = (index: number) => {
-    if (!isPlaying || childSelected !== null || roundFeedback) return;
+    if (!isPlaying || isPausedRef.current || childSelected !== null || roundFeedback) return;
     triggerHaptic('selection');
     setChildSelected(index);
     checkRoundCompletion(index, parentSelected);
@@ -373,7 +411,7 @@ export const ParentChildCoopGame: React.FC<ParentChildCoopGameProps> = ({
 
   // Handle Parent tap
   const handleParentSelect = (index: number) => {
-    if (!isPlaying || parentSelected !== null || roundFeedback) return;
+    if (!isPlaying || isPausedRef.current || parentSelected !== null || roundFeedback) return;
     triggerHaptic('selection');
     setParentSelected(index);
     checkRoundCompletion(childSelected, index);
@@ -414,7 +452,12 @@ export const ParentChildCoopGame: React.FC<ParentChildCoopGameProps> = ({
       onRecordTrial(isBothCorrect, latency);
     }
 
-    setTimeout(() => {
+    if (advanceTimeoutRef.current) clearTimeout(advanceTimeoutRef.current);
+    advanceTimeoutRef.current = setTimeout(() => {
+      if (isPausedRef.current) {
+        pendingAdvanceRef.current = { lastCorrect: isBothCorrect, latency };
+        return;
+      }
       advanceNextQuestion(isBothCorrect, latency);
     }, 1100);
   };
